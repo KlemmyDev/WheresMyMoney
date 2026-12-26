@@ -14,6 +14,7 @@ export function YearChart({
   down = [],
   line,
   faint,
+  marks,
   at,
   onHover,
   onPick,
@@ -30,6 +31,8 @@ export function YearChart({
   line?: number[];
   /** A dashed line to compare with. */
   faint?: number[];
+  /** A mark across a year's bar: where it should be. */
+  marks?: (number | null)[];
   at: number;
   onHover: (i: number | null) => void;
   onPick: (i: number) => void;
@@ -46,8 +49,9 @@ export function YearChart({
   const bar = step * (compact ? 0.8 : 0.72);
   const sum = (s: Series[], i: number) => s.reduce((t, r) => t + Math.max(r.values[i], 0), 0);
   const all = years.map((_, i) => i);
-  const hi = Math.max(1, ...all.map((i) => sum(up, i)), ...(line ?? []), ...(faint ?? [])) * 1.04;
-  const lo = Math.max(0, ...all.map((i) => sum(down, i)), ...(line ?? []).map((v) => -v)) * 1.06;
+  const marked = (marks ?? []).filter((v) => v != null);
+  const hi = Math.max(1, ...all.map((i) => sum(up, i)), ...(line ?? []), ...(faint ?? []), ...marked) * 1.04;
+  const lo = Math.max(0, ...all.map((i) => sum(down, i)), ...[...(line ?? []), ...marked].map((v) => -v)) * 1.06;
   const y = (v: number) => 8 + ((hi - v) / (hi + lo)) * (H - foot - 8);
   const cx = (i: number) => i * step + step / 2;
   // On a narrow chart with many years, every other label.
@@ -139,6 +143,23 @@ export function YearChart({
             strokeWidth={2}
             strokeDasharray="5 6"
           />
+        )}
+        {marks?.map(
+          (v, i) =>
+            v != null && (
+              <rect
+                key={years[i]}
+                className="pointer-events-none"
+                x={cx(i) - step * 0.46}
+                y={y(v) - 2}
+                width={step * 0.92}
+                height={4}
+                rx={2}
+                fill="var(--color-ink)"
+                stroke="var(--color-tile)"
+                strokeWidth={1.5}
+              />
+            ),
         )}
         {line && (
           <g className="pointer-events-none">

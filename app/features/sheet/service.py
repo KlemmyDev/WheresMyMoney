@@ -35,6 +35,7 @@ from app.features.sheet.model import (
 KEY = "sheet:settings"
 AHEAD = 10
 MAX_ROWS = 40
+NET_WORTH = 0  # the row a net worth goal is kept under
 LOOK_AHEAD = 30  # years past the sheet's last to look for the loan being covered
 MAX_AMOUNT = 10**13  # $100 billion, in cents
 
@@ -98,6 +99,13 @@ class SheetService:
         with self.db.reading() as conn:
             rows = self._rows(conn)
             settings = self._settings(conn)
+            goals: dict[str, dict[str, int]] = {}
+            for row_id, year, amount in conn.execute(
+                "SELECT row_id, year, amount FROM sheet_goals ORDER BY row_id, year"
+            ):
+                if row_id == NET_WORTH or any(r.id == row_id for r in rows):
+                    goals.setdefault(str(row_id), {})[str(year)] = amount
+            checked = [r[0] for r in conn.execute("SELECT year FROM sheet_checked ORDER BY year")]
             removed = [
                 {"id": r[0], "name": r[1], "kind": r[2]}
                 for r in conn.execute(
@@ -106,7 +114,15 @@ class SheetService:
             ]
         if not rows:
             can_start = bool(self._from_app())
-            return {"this_year": this_year, "rows": [], "years": [], "removed": removed, "can_start": can_start}
+            return {
+                "this_year": this_year,
+                "rows": [],
+                "years": [],
+                "goals": {},
+                "checked": [],
+                "removed": removed,
+                "can_start": can_start,
+            }
         first, last = self._span(rows, settings, this_year)
         return {
             "this_year": this_year,
@@ -125,6 +141,8 @@ class SheetService:
                 for r in rows
             ],
             "years": columns(rows, first, last, this_year, settings.get("born")),
+            "goals": goals,
+            "checked": checked,
             "removed": removed,
         }
 
@@ -259,8 +277,13 @@ class SheetService:
                 raise ValueError("There's already a balance sheet, so nothing was loaded.")
             for row in rows:
                 self._insert(conn, *row)
+            self._check(conn, *(y for row in rows for y in row[-1] if y <= this_year))
             self._save_settings(conn, settings)
         return self.sheet()
+
+    @staticmethod
+    def _check(conn: sqlite3.Connection, *years: int) -> None:
+        conn.executemany("INSERT OR IGNORE INTO sheet_checked (year) VALUES (?)", [(y,) for y in years])
 
     @staticmethod
     def _insert(conn: sqlite3.Connection, *row: Any) -> None:
@@ -309,6 +332,8 @@ class SheetService:
                 raise ValueError(f"A sheet can have up to {MAX_ROWS} items.")
             self._fresh_name(rows, name)
             self._insert(conn, *row, typed)
+            if not rows:
+                self._check(conn, *typed)
         return self.sheet()
 
     @staticmethod
@@ -399,6 +424,31 @@ class SheetService:
                     conn.execute(
                         "INSERT OR REPLACE INTO sheet_values (row_id, year, amount) VALUES (?, ?, ?)",
                         (row.id, year, self._amount(value, row.name)),
+                    )
+            if year <= this_year:
+                self._check(conn, year)
+        return self.sheet()
+
+    def save_goals(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Where things should be at the end of a year: {"goals": [{"id": 3, "year": 2030, "amount": 8000000}]}. An id of
+        0 is net worth, and a null amount takes the goal off. A year that's over keeps the goal it had."""
+        this_year = dates.today().year
+        raw = body.get("goals")
+        if not isinstance(raw, list) or not raw or len(raw) > (MAX_ROWS + 1) * 61:
+            raise ValueError("There are no goals to save.")
+        with self.db.writing() as conn:
+            names = {NET_WORTH: "Net worth"} | {r.id: r.name for r in self._rows(conn)}
+            for item in raw:
+                row_id = item.get("id") if isinstance(item, dict) else None
+                if isinstance(row_id, bool) or not isinstance(row_id, int) or row_id not in names:
+                    raise LookupError("That item isn't on the sheet any more.")
+                year = _year(item.get("year"), this_year, this_year + 60)
+                if item.get("amount") is None:
+                    conn.execute("DELETE FROM sheet_goals WHERE row_id = ? AND year = ?", (row_id, year))
+                else:
+                    conn.execute(
+                        "INSERT OR REPLACE INTO sheet_goals (row_id, year, amount) VALUES (?, ?, ?)",
+                        (row_id, year, self._amount(item["amount"], names[row_id])),
                     )
         return self.sheet()
 

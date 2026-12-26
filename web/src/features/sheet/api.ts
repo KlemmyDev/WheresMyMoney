@@ -45,6 +45,10 @@ export type Sheet = {
   this_year: number;
   rows: SheetRow[];
   years: SheetYear[];
+  /** Where things should be at the end of a year, by item id ("0" is net worth) and year. */
+  goals: Record<string, Record<string, number>>;
+  /** The years whose real balances have been typed. One that's come around and isn't here still holds its plan. */
+  checked: number[];
   /** Taken off every year, newest first; each can be put back. */
   removed: { id: number; name: string; kind: Kind }[];
   /** With no rows yet: whether balances from before the sheet can start it. */

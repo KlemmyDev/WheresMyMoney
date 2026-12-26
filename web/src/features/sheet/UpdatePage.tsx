@@ -88,6 +88,8 @@ function YearForm({ sheet, year }: { sheet: Sheet; year: number }) {
   const now = sheet.years.find((y) => y.year === year);
   const before = sheet.years.find((y) => y.year === year - 1);
   const ahead = year > sheet.this_year;
+  // A year that's come around with only its plan on the sheet: saving says these are the real figures, moved or not.
+  const planned = !ahead && !!now?.typed.length && !sheet.checked.includes(year);
 
   const rows = sheet.rows.filter((r) => !r.ended || year < r.ended);
   const fields = rows.map((r) => {
@@ -103,6 +105,7 @@ function YearForm({ sheet, year }: { sheet: Sheet; year: number }) {
   });
   const bad = fields.find((f) => f.bad);
   const changed = fields.filter((f) => f.changed && !f.bad);
+  const sending = planned ? fields.filter((f) => !f.blank && !f.bad) : changed;
   const cleared = changed.some((f) => f.blank);
   const sum = (test: (r: SheetRow) => boolean) => fields.reduce((t, f) => t + (test(f.r) ? f.value : 0), 0);
   const net = sum((r) => !r.owed) - sum((r) => r.owed);
@@ -119,11 +122,11 @@ function YearForm({ sheet, year }: { sheet: Sheet; year: number }) {
   const most = Math.max(1, ...moves.map((m) => Math.abs(m.by)));
   const submit = () => {
     setTried(true);
-    if (bad || !changed.length) return;
+    if (bad || !sending.length) return;
     save.mutate({
       method: "PUT",
       path: `sheet/years/${year}`,
-      body: { values: Object.fromEntries(changed.map((f) => [f.r.id, f.blank ? null : f.value])) },
+      body: { values: Object.fromEntries(sending.map((f) => [f.r.id, f.blank ? null : f.value])) },
     });
   };
   const tone = (by: number) => (!by ? "text-ink-3" : by > 0 ? "text-good" : "text-bad");
@@ -247,13 +250,15 @@ function YearForm({ sheet, year }: { sheet: Sheet; year: number }) {
               ? "Blank rows are worked out when you save."
               : ahead
                 ? "A figure here is a plan for that year. Leave a row blank to have it worked out."
-                : "Saving works out every year ahead again."}
+                : planned
+                  ? `These are still the plans for ${year}. Type what each one really was, then save.`
+                  : "Saving works out every year ahead again."}
         </div>
         {save.isError && <ErrorText>{errorMessage(save.error)}</ErrorText>}
         <div
           className={cn(
             "flex gap-2",
-            (changed.length > 0 || bad) && "sticky bottom-[max(env(safe-area-inset-bottom),16px)] z-10 sm:static",
+            (sending.length > 0 || bad) && "sticky bottom-[max(env(safe-area-inset-bottom),16px)] z-10 sm:static",
           )}
         >
           <Link
@@ -265,7 +270,7 @@ function YearForm({ sheet, year }: { sheet: Sheet; year: number }) {
           <Button
             primary
             type="submit"
-            disabled={save.isPending || (!changed.length && !bad)}
+            disabled={save.isPending || (!sending.length && !bad)}
             className="min-h-[46px] flex-1"
           >
             {save.isPending ? "Saving…" : `Save ${year}`}

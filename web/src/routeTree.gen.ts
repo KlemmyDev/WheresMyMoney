@@ -13,6 +13,7 @@ import { Route as SplatRouteImport } from './routes/$'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as AppGoalsRouteImport } from './routes/_app/goals'
 import { Route as AppOffsetRouteImport } from './routes/_app/offset'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppUpdateRouteImport } from './routes/_app/update'
@@ -35,6 +36,11 @@ const LoginRoute = LoginRouteImport.update({
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppGoalsRoute = AppGoalsRouteImport.update({
+  id: '/goals',
+  path: '/goals',
   getParentRoute: () => AppRoute,
 } as any)
 const AppOffsetRoute = AppOffsetRouteImport.update({
@@ -62,6 +68,7 @@ export interface FileRoutesByFullPath {
   '/$': typeof SplatRoute
   '/': typeof AppIndexRoute
   '/login': typeof LoginRoute
+  '/goals': typeof AppGoalsRoute
   '/offset': typeof AppOffsetRoute
   '/settings': typeof AppSettingsRoute
   '/update': typeof AppUpdateRoute
@@ -70,6 +77,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/$': typeof SplatRoute
   '/login': typeof LoginRoute
+  '/goals': typeof AppGoalsRoute
   '/offset': typeof AppOffsetRoute
   '/settings': typeof AppSettingsRoute
   '/update': typeof AppUpdateRoute
@@ -81,6 +89,7 @@ export interface FileRoutesById {
   '/$': typeof SplatRoute
   '/_app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
+  '/_app/goals': typeof AppGoalsRoute
   '/_app/offset': typeof AppOffsetRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/update': typeof AppUpdateRoute
@@ -90,14 +99,30 @@ export interface FileRoutesById {
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    '/$' | '/' | '/login' | '/offset' | '/settings' | '/update' | '/what-if'
+    | '/$'
+    | '/'
+    | '/login'
+    | '/goals'
+    | '/offset'
+    | '/settings'
+    | '/update'
+    | '/what-if'
   fileRoutesByTo: FileRoutesByTo
-  to: '/$' | '/login' | '/offset' | '/settings' | '/update' | '/what-if' | '/'
+  to:
+    | '/$'
+    | '/login'
+    | '/goals'
+    | '/offset'
+    | '/settings'
+    | '/update'
+    | '/what-if'
+    | '/'
   id:
     | '__root__'
     | '/$'
     | '/_app'
     | '/login'
+    | '/_app/goals'
     | '/_app/offset'
     | '/_app/settings'
     | '/_app/update'
@@ -141,6 +166,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/goals': {
+      id: '/_app/goals'
+      path: '/goals'
+      fullPath: '/goals'
+      preLoaderRoute: typeof AppGoalsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/offset': {
       id: '/_app/offset'
       path: '/offset'
@@ -173,6 +205,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppRouteChildren {
+  AppGoalsRoute: typeof AppGoalsRoute
   AppOffsetRoute: typeof AppOffsetRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppUpdateRoute: typeof AppUpdateRoute
@@ -181,6 +214,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppGoalsRoute: AppGoalsRoute,
   AppOffsetRoute: AppOffsetRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppUpdateRoute: AppUpdateRoute,

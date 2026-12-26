@@ -9,13 +9,14 @@ import { Banner } from "~/features/common/ds";
 import { Chip, I, type Glyph } from "~/features/common/icons";
 
 const PAGES: readonly {
-  to: "/" | "/offset" | "/what-if" | "/settings";
+  to: "/" | "/goals" | "/offset" | "/what-if" | "/settings";
   label: string;
   short?: string;
   g: Glyph;
   also?: string;
 }[] = [
   { to: "/", label: "Balance sheet", short: "Sheet", g: I.networth, also: "/update" },
+  { to: "/goals", label: "Goals", g: I.goal },
   { to: "/offset", label: "Mortgage offset", short: "Offset", g: I.loan },
   { to: "/what-if", label: "What if", g: I.rules },
   { to: "/settings", label: "Settings", g: I.settings },

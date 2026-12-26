@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import datetime as dt
 from typing import Any
 
 from fastapi.testclient import TestClient
 
+from app.core import dates
 from tests.conftest import dollars, ok
 
 
@@ -62,7 +64,8 @@ def row_id(sheet: dict[str, Any], name: str) -> int:
 
 
 def test_no_sheet_yet(client: TestClient) -> None:
-    empty = {"this_year": 2026, "rows": [], "years": [], "removed": [], "can_start": False}
+    empty: dict[str, Any] = {"this_year": 2026, "rows": [], "years": [], "goals": {}, "checked": [], "removed": []}
+    empty["can_start"] = False
     assert ok(client.get("/api/sheet")) == empty
     assert client.post("/api/sheet/start").status_code == 422
 
@@ -271,3 +274,40 @@ def test_what_if_the_whole_sheet(client: TestClient) -> None:
     assert ok(client.get("/api/sheet")) == s
     assert client.post("/api/sheet/try", json={"rows": [{"id": super_, "planned": 1}]}).status_code == 422
     assert client.post("/api/sheet/try", json={"rows": [{"id": 999}]}).status_code == 404
+
+
+def test_goals_stay_put_while_the_figures_come_in(client: TestClient) -> None:
+    s = ok(client.post("/api/sheet", json=a_sheet()))
+    assert s["goals"] == {} and s["checked"] == [2025, 2026]
+    home = row_id(s, "Home")
+
+    def goal(row: int, year: int, amount: int | None) -> dict[str, Any]:
+        return {"id": row, "year": year, "amount": amount}
+
+    set_ = [goal(0, 2027, dollars(500000)), goal(home, 2027, dollars(600000)), goal(home, 2028, dollars(620000))]
+    s2 = ok(client.put("/api/sheet/goals", json={"goals": set_}))
+    assert s2["goals"] == {
+        "0": {"2027": dollars(500000)},
+        str(home): {"2027": dollars(600000), "2028": dollars(620000)},
+    }
+    assert s2["years"] == s["years"]
+    assert (
+        "2028" not in ok(client.put("/api/sheet/goals", json={"goals": [goal(home, 2028, None)]}))["goals"][str(home)]
+    )
+    for bad, status in ((goal(0, 2025, 1), 422), (goal(999, 2027, 1), 404), (goal(0, 2027, 10**14), 422)):
+        assert client.put("/api/sheet/goals", json={"goals": [bad]}).status_code == status
+    assert client.put("/api/sheet/goals", json={"goals": []}).status_code == 422
+
+    # A plan for next year doesn't make it checked. Once it's here, typing its balances does, and the goal stays.
+    assert ok(client.put("/api/sheet/years/2027", json={"values": {str(home): dollars(590000)}}))["checked"] == [
+        2025,
+        2026,
+    ]
+    dates.set_today(dt.date(2027, 12, 31))
+    assert ok(client.get("/api/sheet"))["checked"] == [2025, 2026]
+    s3 = ok(client.put("/api/sheet/years/2027", json={"values": {str(home): dollars(570000)}}))
+    assert s3["checked"] == [2025, 2026, 2027] and figures(s3, "Home")[2027] == 570000
+    assert s3["goals"][str(home)] == {"2027": dollars(600000)}
+    # An item that's removed takes its goals with it, and brings them back.
+    assert str(home) not in ok(client.put(f"/api/sheet/rows/{home}", json={"removed": True}))["goals"]
+    assert str(home) in ok(client.put(f"/api/sheet/rows/{home}", json={"removed": False}))["goals"]

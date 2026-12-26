@@ -470,6 +470,19 @@ def _sheet_items(conn: sqlite3.Connection) -> None:
     conn.execute("ALTER TABLE sheet_rows ADD COLUMN removed_at INTEGER")
 
 
+def _sheet_goals(conn: sqlite3.Connection) -> None:
+    """sheet_goals: where a row should be at the end of a year (`row_id` 0 is net worth), kept apart from the sheet's own
+    figures so it's still there to compare with once they're in. sheet_checked: the years whose real balances have been
+    typed; until then a year that has come around still holds what was planned for it."""
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS sheet_goals (row_id INTEGER NOT NULL, year INTEGER NOT NULL,"
+        " amount INTEGER NOT NULL, PRIMARY KEY (row_id, year)) WITHOUT ROWID"
+    )
+    conn.execute("CREATE TABLE IF NOT EXISTS sheet_checked (year INTEGER PRIMARY KEY)")
+    # Sheets from before this were all typed in 2026, so anything later on them is a plan.
+    conn.execute("INSERT OR IGNORE INTO sheet_checked SELECT DISTINCT year FROM sheet_values WHERE year <= 2026")
+
+
 MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [
     _baseline,
     _money,
@@ -504,4 +517,5 @@ MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [
     _asset_pages,
     _balance_sheet,
     _sheet_items,
+    _sheet_goals,
 ]
