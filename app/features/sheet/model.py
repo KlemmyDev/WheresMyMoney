@@ -129,6 +129,21 @@ def at_ratio(part: int, whole: int) -> float | None:
     return part / whole if whole > 0 else None
 
 
+def unchanged(rows: list[Row], row_id: int, goals: dict[int, int], first: int, last: int, start: int) -> dict[int, int]:
+    """Where a row ends each year from `start` if nothing changes: its growth or interest, and what's already being
+    added or repaid. Each year carries on from the one before, or from that year's goal when the goal is the better."""
+    row = next(r for r in rows if r.id == row_id)
+    others = [r for r in rows if r.id != row_id]
+    typed = dict(row.typed)
+    out: dict[int, int] = {}
+    for y in range(start, last + 1):
+        out[y] = project([*others, replace(row, typed=typed)], first, y)[row_id][-1]
+        goal = goals.get(y)
+        if goal is not None and (goal < out[y] if row.owed else goal > out[y]):
+            typed[y] = goal
+    return out
+
+
 def what_if(
     rows: list[Row], first: int, last: int, this_year: int, changes: dict[int, dict[str, int]], extra: int = 0
 ) -> list[Row]:

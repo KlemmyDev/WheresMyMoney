@@ -45,6 +45,10 @@ export type Sheet = {
   this_year: number;
   rows: SheetRow[];
   years: SheetYear[];
+  /** Where things should be at the end of a year, by item id ("0" is net worth) and year. */
+  goals: Record<string, Record<string, number>>;
+  /** The years whose real balances have been typed. One that's come around and isn't here still holds its plan. */
+  checked: number[];
   /** Taken off every year, newest first; each can be put back. */
   removed: { id: number; name: string; kind: Kind }[];
   /** With no rows yet: whether balances from before the sheet can start it. */
@@ -96,6 +100,13 @@ export const tryQuery = (t: SheetTry) =>
     queryFn: () => apiSend<{ years: SheetYear[]; covered: number | null }>("POST", "sheet/try", t),
   });
 
+/** Where something lands each year if nothing changes, given its goals so far. */
+export const guideQuery = (id: number, goals: Record<string, number>) =>
+  queryOptions({
+    queryKey: ["sheet-guide", id, goals],
+    queryFn: () => apiSend<{ years: Record<string, number> }>("POST", "sheet/goals/guide", { id, goals }),
+  });
+
 /** Every change answers with the whole sheet, worked out again. */
 export function useSheetChange(onSaved?: (s: Sheet) => void) {
   const qc = useQueryClient();
@@ -107,6 +118,7 @@ export function useSheetChange(onSaved?: (s: Sheet) => void) {
       // Worked out from the sheet, so it's asked for again.
       qc.removeQueries({ queryKey: ["sheet-offset"] });
       qc.removeQueries({ queryKey: ["sheet-try"] });
+      qc.removeQueries({ queryKey: ["sheet-guide"] });
       onSaved?.(s);
     },
   });
