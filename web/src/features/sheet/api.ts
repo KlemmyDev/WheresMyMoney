@@ -11,7 +11,7 @@ export type SheetRow = {
   name: string;
   kind: Kind;
   owed: boolean;
-  /** Growth (or interest) a year: 604 is 6.04%. */
+  /** Growth (or interest) a year: 525 is 5.25%. */
   rate_bp: number;
   /** Added (or repaid) a year, from `yearly_from` if it's set. */
   yearly: number;
@@ -207,13 +207,13 @@ export function groupName(sheet: Sheet, kind: Kind): string {
 /** 500,000, or 1,234.50 when there are cents. */
 export const plain = (c: number) => editable(c).replace(/\.00$/, "");
 
-/** "6.04" or "6.04%" as basis points; null if it isn't a rate. */
+/** "5.25" or "5.25%" as basis points; null if it isn't a rate. */
 export function parseRate(text: string): number | null {
   const t = text.replace(/[%\s]/g, "").replace(/^−/, "-");
   return /^-?(\d+(\.\d{0,2})?|\.\d{1,2})$/.test(t) ? Math.round(Number(t) * 100) : null;
 }
 
-/** 604 basis points as 6.04%, or 21.0%. */
+/** 525 basis points as 5.25%, or 21.0%. */
 export const percent = (bp: number) => `${(bp / 100).toFixed(bp % 10 ? 2 : 1).replace("-", "−")}%`;
 
 export const signed = (c: number) => money(c, { sign: true });
