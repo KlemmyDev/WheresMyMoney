@@ -32,7 +32,7 @@ copy that survives losing the machine, copy `data/` and `.env` somewhere else no
 - **Mortgage offset:** when your savings cover the home loan, the interest they save each year, and what more savings,
   bigger repayments or another rate would change.
 - **Goals:** where you want net worth, or any item, to be at the end of each year, and how you went against it. Goals stay
-  put when the sheet changes.
+  put when the sheet changes, and show on it too.
 - **What if:** a slider for each item's growth and savings, your loan's rate and repayments, and extra savings, with net
   worth moving across every year. Nothing there is saved.
 - **Household:** everyone signs in as themselves.

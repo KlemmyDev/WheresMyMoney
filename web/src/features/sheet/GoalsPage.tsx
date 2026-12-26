@@ -15,30 +15,12 @@ import { I } from "~/features/common/icons";
 import { useToast } from "~/features/common/overlay";
 import { Button, ErrorText, Input, PageHead, cn } from "~/features/common/ui";
 import { LOOK, guideQuery, plain, sheetQuery, useSheetChange, type Sheet, type SheetYear } from "~/features/sheet/api";
+import { against, dollar, gap, goalOf, tone, valueOf, type Measure } from "~/features/sheet/goals";
 import { YearChart } from "~/features/sheet/YearChart";
 
-/** Something that can have goals: net worth (0) or an item. */
-type Measure = { id: number; name: string; owed: boolean; colour: string };
 const NET: Measure = { id: 0, name: "Net worth", owed: false, colour: "var(--color-accent-fill)" };
 
-const valueOf = (m: Measure, y: SheetYear) => (m.id ? (y.values[m.id] ?? 0) : y.net);
-/** To the dollar: a goal copied from the sheet doesn't need its cents. */
-const dollar = (c: number) => Math.round(c / 100) * 100;
-const goalOf = (sheet: Sheet, m: Measure, year: number): number | null => sheet.goals[m.id]?.[year] ?? null;
-
-/** One year of a measure against its goal. `by` is how far past the goal it is: less is better for a debt. */
-function against(sheet: Sheet, m: Measure, y: SheetYear) {
-  const goal = goalOf(sheet, m, y.year);
-  const value = valueOf(m, y);
-  const row = sheet.rows.find((r) => r.id === m.id);
-  const known = y.typed.includes(m.id) || !row || (!!row.ended && y.year >= row.ended);
-  const actual = y.when !== "ahead" && sheet.checked.includes(y.year) && known;
-  const by = goal == null ? null : dollar(m.owed ? goal - value : value - goal) || 0;
-  return { goal, value, actual, by };
-}
 type Result = ReturnType<typeof against>;
-
-const tone = (by: number | null) => (by == null ? "text-ink-3" : by < 0 ? "text-bad" : "text-good");
 
 /** How a year went, or is going, in a couple of words. */
 function verdict({ by, actual }: Result, when: SheetYear["when"]) {
@@ -47,7 +29,6 @@ function verdict({ by, actual }: Result, when: SheetYear["when"]) {
   if (when === "ahead") return by < 0 ? "Falls short" : "On track";
   return by < 0 ? "Not there yet" : "There";
 }
-const gap = (by: number) => (by ? `${money(Math.abs(by))} ${by > 0 ? "ahead" : "behind"}` : "Right on it");
 
 export function GoalsPage() {
   const q = useQuery(sheetQuery);
