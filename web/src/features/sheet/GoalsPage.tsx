@@ -3,7 +3,7 @@
  * the sheet, so they stay put as its figures change: a year that's been updated shows its actual, and one ahead shows
  * where the sheet is heading.
  */
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { errorMessage } from "~/features/common/api";
@@ -14,7 +14,7 @@ import { money, parseMoney } from "~/features/common/format";
 import { I } from "~/features/common/icons";
 import { useToast } from "~/features/common/overlay";
 import { Button, ErrorText, Input, PageHead, cn } from "~/features/common/ui";
-import { LOOK, plain, sheetQuery, useSheetChange, type Sheet, type SheetYear } from "~/features/sheet/api";
+import { LOOK, guideQuery, plain, sheetQuery, useSheetChange, type Sheet, type SheetYear } from "~/features/sheet/api";
 import { YearChart } from "~/features/sheet/YearChart";
 
 /** Something that can have goals: net worth (0) or an item. */
@@ -109,7 +109,7 @@ function Filled({ sheet }: { sheet: Sheet }) {
     setChosen(years[i].year);
   };
 
-  const start = useSheetChange(() => toast("Goals set from the sheet. Change any of them"));
+  const start = useSheetChange(() => toast("Goals set to where you're heading. Now aim higher"));
   const fromSheet = () =>
     start.mutate({
       method: "PUT",
@@ -183,7 +183,7 @@ function Filled({ sheet }: { sheet: Sheet }) {
           }
         >
           Goals stay put while your balances change, so each year you can see how you went. Starting from the sheet sets
-          one for net worth and every item, and you can change any of them.
+          them to where you&apos;d land if nothing changes, ready for you to aim higher.
         </EmptyState>
       ) : (
         <Card lit aria-label={`${m.name} against its goals`}>
@@ -304,7 +304,27 @@ function Filled({ sheet }: { sheet: Sheet }) {
   );
 }
 
-/** One measure's goals, a year at a time, from this year on. A blank year has none. */
+/** What "nothing changes" means for an item, in its own numbers. */
+function basis(sheet: Sheet, m: Measure): string {
+  const r = sheet.rows.find((x) => x.id === m.id);
+  if (!r) return "every item growing, and being paid off, the way the balance sheet has it";
+  const rate = `${r.rate_bp / 100}%`;
+  const from = r.yearly_from && r.yearly_from > sheet.this_year ? ` from ${r.yearly_from}` : "";
+  const parts = r.owed
+    ? [`${rate} interest`, `${money(r.yearly)} repaid a year${from}`]
+    : [r.rate_bp && `${rate} growth a year`, r.yearly && `${money(r.yearly)} added a year${from}`];
+  if (r.kind === "loan" && sheet.rows.some((x) => x.offsets)) parts.push("your savings offsetting it");
+  if (sheet.years.some((y) => y.when === "ahead" && y.typed.includes(r.id)))
+    parts.push("the figures planned on the balance sheet");
+  const said = parts.filter(Boolean) as string[];
+  if (!said.length) return "it staying as it is now";
+  return said.length > 1 ? `${said.slice(0, -1).join(", ")} and ${said[said.length - 1]}` : said[0];
+}
+
+/**
+ * One measure's goals, a year at a time, from this year on. A blank year has none. Beside each is where it would land
+ * anyway, carrying on from the goals before it, so a goal that asks for nothing stands out.
+ */
 function GoalEditor({ sheet, m, open, onClose }: { sheet: Sheet; m: Measure; open: boolean; onClose: () => void }) {
   const toast = useToast();
   const [text, setText] = useState<Record<number, string>>({});
@@ -313,7 +333,7 @@ function GoalEditor({ sheet, m, open, onClose }: { sheet: Sheet; m: Measure; ope
     setText({});
     onClose();
   });
-  const fields = sheet.years
+  const typed = sheet.years
     .filter((y) => y.when !== "past")
     .map((y) => {
       const was = goalOf(sheet, m, y.year);
@@ -321,8 +341,25 @@ function GoalEditor({ sheet, m, open, onClose }: { sheet: Sheet; m: Measure; ope
       const value = shown.trim() ? parseMoney(shown) : null;
       return { y, was, shown, value, bad: !!shown.trim() && value == null };
     });
+  const goals = Object.fromEntries(typed.flatMap((f) => (f.value == null ? [] : [[f.y.year, f.value]])));
+  // Net worth isn't worked out from its own goals, so it's asked for once.
+  const guide = useQuery({
+    ...guideQuery(m.id, m.id ? goals : {}),
+    enabled: open,
+    placeholderData: keepPreviousData,
+  });
+  const fields = typed.map((f) => {
+    const anyway = dollar(guide.data?.years[f.y.year] ?? valueOf(m, f.y));
+    const by = f.value == null ? null : dollar(m.owed ? anyway - f.value : f.value - anyway) || 0;
+    return { ...f, anyway, by };
+  });
   const bad = fields.find((f) => f.bad);
   const changed = fields.filter((f) => !f.bad && f.value !== f.was);
+  const advice = (by: number, now: boolean) => {
+    if (by < 0) return now ? "You're already past this" : "You'd beat this without changing anything";
+    if (!by) return now ? "Where you are now" : "Where you'd land anyway";
+    return `${m.owed ? "Pay off" : "Needs"} ${money(by)} more ${now ? "this year" : "by then"}`;
+  };
   return (
     <EditPanel
       open={open}
@@ -334,7 +371,15 @@ function GoalEditor({ sheet, m, open, onClose }: { sheet: Sheet; m: Measure; ope
       title={`Goals for ${m.name}`}
       saving={save.isPending}
       canSave={!bad && changed.length > 0}
-      error={bad ? `${bad.y.year}: that isn't a number yet.` : save.isError ? errorMessage(save.error) : undefined}
+      error={
+        bad
+          ? `${bad.y.year}: that isn't a number yet.`
+          : save.isError
+            ? errorMessage(save.error)
+            : guide.isError
+              ? errorMessage(guide.error)
+              : undefined
+      }
       onSave={() =>
         save.mutate({
           method: "PUT",
@@ -344,39 +389,61 @@ function GoalEditor({ sheet, m, open, onClose }: { sheet: Sheet; m: Measure; ope
       }
     >
       <p className="m-0 text-[14px] text-ink-2">
-        {m.owed ? "What should still be owing" : "Where you want it"} at the end of each year. The grey figures are
-        where the sheet is heading. Leave a year blank for no goal.
+        {m.owed ? "What should still be owing" : "Where you want it"} at the end of each year. Leave a year blank for no
+        goal.
       </p>
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {fields.map((f) => (
-          <label key={f.y.year} className="num text-[13px] text-ink-2">
-            {f.y.year}
-            <Input
-              inputMode="decimal"
-              autoComplete="off"
-              value={f.shown}
-              placeholder={plain(dollar(valueOf(m, f.y)))}
-              aria-invalid={f.bad || undefined}
-              onChange={(e) => {
-                const v = e.target.value;
-                setText((t) => ({ ...t, [f.y.year]: v }));
-              }}
-            />
-          </label>
-        ))}
+      <p className="m-0 text-[14px] text-ink-2">
+        <b className="font-semibold text-ink">If nothing changes</b> counts {basis(sheet, m)}.
+        {!!m.id && " Set a tougher goal and the years after it carry on from there."}
+      </p>
+      <div className="grid gap-x-3 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
+        {fields.map((f) => {
+          const id = `goal-${m.id}-${f.y.year}`;
+          const now = f.y.when === "now";
+          // The tougher goal this year carries on from, once it's moved off the sheet's own figure.
+          const after =
+            f.anyway === dollar(valueOf(m, f.y))
+              ? undefined
+              : fields.findLast((x) => x.y.year < f.y.year && (x.by ?? 0) > 0)?.y.year;
+          return (
+            <div key={f.y.year} className="flex flex-col gap-1 text-[13px]">
+              <label htmlFor={id} className="num text-ink-2">
+                {f.y.year}
+              </label>
+              <Input
+                id={id}
+                inputMode="decimal"
+                autoComplete="off"
+                value={f.shown}
+                placeholder={plain(f.anyway)}
+                aria-invalid={f.bad || undefined}
+                aria-describedby={`${id}-guide`}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setText((t) => ({ ...t, [f.y.year]: v }));
+                }}
+              />
+              <div id={`${id}-guide`}>
+                <div className="text-ink-3">
+                  {now ? "Now" : after ? `On from your ${after} goal` : "If nothing changes"}{" "}
+                  <span className="num text-ink-2">{money(f.anyway)}</span>
+                </div>
+                {f.by != null && (
+                  <div className={f.by < 0 ? "text-warn" : f.by ? "text-good" : "text-ink-3"}>{advice(f.by, now)}</div>
+                )}
+              </div>
+            </div>
+          );
+        })}
       </div>
       <div>
         <Button
           disabled={fields.every((f) => f.shown.trim())}
           onClick={() =>
-            setText(
-              Object.fromEntries(
-                fields.map((f) => [f.y.year, f.shown.trim() ? f.shown : plain(dollar(valueOf(m, f.y)))]),
-              ),
-            )
+            setText(Object.fromEntries(fields.map((f) => [f.y.year, f.shown.trim() ? f.shown : plain(f.anyway)])))
           }
         >
-          Fill the blanks from the sheet
+          Fill the blanks as if nothing changes
         </Button>
       </div>
     </EditPanel>

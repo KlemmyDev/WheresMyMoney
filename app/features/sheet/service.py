@@ -29,6 +29,7 @@ from app.features.sheet.model import (
     columns,
     covered_in,
     offset,
+    unchanged,
     what_if,
 )
 
@@ -428,6 +429,28 @@ class SheetService:
             if year <= this_year:
                 self._check(conn, year)
         return self.sheet()
+
+    def guide(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Where something would be each year if nothing changes, to set goals against (nothing's saved): {"id": 3,
+        "goals": {"2027": 8000000}}, with the goals as they're being typed. An id of 0 is net worth, which is the
+        sheet's own."""
+        this_year = dates.today().year
+        raw = body.get("goals") or {}
+        if not isinstance(raw, dict):
+            raise ValueError("The goals should be given by year.")
+        with self.db.reading() as conn:
+            rows = self._rows(conn)
+            first, last = self._span(rows, self._settings(conn), this_year)
+        row_id = body.get("id")
+        if row_id == NET_WORTH and rows:
+            years = columns(rows, first, last, this_year, None)
+            return {"years": {str(y["year"]): y["net"] for y in years if y["year"] >= this_year}}
+        row = next((r for r in rows if r.id == row_id), None)
+        if row is None:
+            raise LookupError("That item isn't on the sheet any more.")
+        goals = {_year(y, this_year, this_year + 60): self._amount(v, row.name) for y, v in raw.items()}
+        at = unchanged(rows, row.id, goals, first, last, this_year)
+        return {"years": {str(y): v for y, v in at.items()}}
 
     def save_goals(self, body: dict[str, Any]) -> dict[str, Any]:
         """Where things should be at the end of a year: {"goals": [{"id": 3, "year": 2030, "amount": 8000000}]}. An id of

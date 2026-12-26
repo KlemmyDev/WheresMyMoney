@@ -311,3 +311,29 @@ def test_goals_stay_put_while_the_figures_come_in(client: TestClient) -> None:
     # An item that's removed takes its goals with it, and brings them back.
     assert str(home) not in ok(client.put(f"/api/sheet/rows/{home}", json={"removed": True}))["goals"]
     assert str(home) in ok(client.put(f"/api/sheet/rows/{home}", json={"removed": False}))["goals"]
+
+
+def test_goals_are_guided_by_where_things_land_anyway(client: TestClient) -> None:
+    s = ok(client.post("/api/sheet", json=a_sheet()))
+    loan = row_id(s, "Home loan")
+
+    def guide(item: int, **goals: int) -> dict[str, int]:
+        body = {"id": item, "goals": {y[1:]: dollars(v) for y, v in goals.items()}}
+        return dict(ok(client.post("/api/sheet/goals/guide", json=body))["years"])
+
+    # $300,000 at 5% with $50,000 offsetting it: $12,500 of interest, and $20,000 repaid.
+    same = guide(loan)
+    assert same["2026"] == dollars(300000) and same["2027"] == dollars(292500)
+    assert same == {str(y["year"]): y["values"][str(loan)] for y in s["years"] if y["year"] >= 2026}
+    # A better goal is where the next year carries on from: $280,000 and $11,500 of interest.
+    assert guide(loan, y2027=280000)["2027"] == dollars(292500)
+    assert guide(loan, y2027=280000)["2028"] == dollars(271500)
+    # One it would beat anyway changes nothing.
+    assert guide(loan, y2027=299000) == same
+    # Something owned goes the other way.
+    super_ = row_id(s, "Super")
+    assert guide(super_, y2027=130000)["2028"] == dollars(154000)
+    assert guide(super_, y2027=110000) == guide(super_)
+    assert guide(0) == {str(y["year"]): y["net"] for y in s["years"] if y["year"] >= 2026}
+    assert client.post("/api/sheet/goals/guide", json={"id": 999}).status_code == 404
+    assert ok(client.get("/api/sheet")) == s

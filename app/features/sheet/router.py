@@ -57,6 +57,12 @@ async def save_year(svc: ServicesDep, year: int, body: JsonBody):
     return await run(svc.sheet.save_year, year, body)
 
 
+@router.post("/goals/guide")
+async def guide(svc: ServicesDep, body: JsonBody):
+    """Where something lands each year if nothing changes: {"id": 3, "goals": {"2027": 8000000}}. Saves nothing."""
+    return await run(svc.sheet.guide, body)
+
+
 @router.put("/goals")
 async def save_goals(svc: ServicesDep, body: JsonBody):
     """Set goals: {"goals": [{"id": 3, "year": 2030, "amount": 8000000}]}; id 0 is net worth."""

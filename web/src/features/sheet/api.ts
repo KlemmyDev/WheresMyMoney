@@ -100,6 +100,13 @@ export const tryQuery = (t: SheetTry) =>
     queryFn: () => apiSend<{ years: SheetYear[]; covered: number | null }>("POST", "sheet/try", t),
   });
 
+/** Where something lands each year if nothing changes, given its goals so far. */
+export const guideQuery = (id: number, goals: Record<string, number>) =>
+  queryOptions({
+    queryKey: ["sheet-guide", id, goals],
+    queryFn: () => apiSend<{ years: Record<string, number> }>("POST", "sheet/goals/guide", { id, goals }),
+  });
+
 /** Every change answers with the whole sheet, worked out again. */
 export function useSheetChange(onSaved?: (s: Sheet) => void) {
   const qc = useQueryClient();
@@ -111,6 +118,7 @@ export function useSheetChange(onSaved?: (s: Sheet) => void) {
       // Worked out from the sheet, so it's asked for again.
       qc.removeQueries({ queryKey: ["sheet-offset"] });
       qc.removeQueries({ queryKey: ["sheet-try"] });
+      qc.removeQueries({ queryKey: ["sheet-guide"] });
       onSaved?.(s);
     },
   });
