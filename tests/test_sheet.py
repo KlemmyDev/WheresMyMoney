@@ -455,3 +455,68 @@ def test_a_high_growth_rate_stops_with_the_sheet(client: TestClient) -> None:
     q = {"spend": dollars(1), "inflation_bp": 0, "growth_bp": 1000, "year": 2030}
     years = ok(client.get("/api/sheet/stop", params=q))["years"]
     assert [y["savings"] for y in years[:5]] == [dollars(v) for v in (1000, 1500, 2250, 2475, 2722.5)]
+
+
+def test_keeping_a_what_if(client: TestClient) -> None:
+    s = ok(client.post("/api/sheet", json=a_sheet()))
+    cash, account, home, super_, loan = (row_id(s, n) for n in ("Cash", "Offset", "Home", "Super", "Home loan"))
+    change = {
+        "extra": dollars(10000),
+        "rows": [
+            {"id": home, "planned": dollars(700000)},
+            {"id": super_, "rate_bp": 500, "yearly": dollars(20000)},
+            {"id": loan, "rate_bp": 700},
+        ],
+    }
+    tried = ok(client.post("/api/sheet/try", json=change))["years"]
+    # What's kept is what was shown, whichever account the extra goes into: one with a plan typed, or one without.
+    for into in (account, cash):
+        kept = ok(client.post("/api/sheet/keep", json=change | {"as": "sheet", "into": into}))
+        assert [y["net"] for y in kept["years"]] == [y["net"] for y in tried]
+        assert [y["groups"] for y in kept["years"]] == [y["groups"] for y in tried]
+        assert ok(client.post("/api/sheet/keep/undo")) == s
+    assert client.post("/api/sheet/keep/undo").status_code == 404
+    # With no account to take it, it's an item of its own.
+    kept = ok(client.post("/api/sheet/keep", json=change | {"as": "sheet", "into": None}))
+    assert kept["rows"][-1]["name"] == "Extra savings" and [y["net"] for y in kept["years"]] == [
+        y["net"] for y in tried
+    ]
+    assert ok(client.post("/api/sheet/keep/undo")) == s
+
+    # As goals, the sheet stays as it is. Something else's goals are left alone, and undo brings back what was there.
+    mine = [{"id": 0, "year": 2027, "amount": dollars(1)}, {"id": cash, "year": 2028, "amount": dollars(2)}]
+    s = ok(client.put("/api/sheet/goals", json={"goals": mine}))
+    goals = change | {"as": "goals", "into": account}
+    look = ok(client.post("/api/sheet/keep", json=goals | {"look": True}))
+    assert look == {"items": ["Offset", "Super", "Home", "Home loan"], "first": 2027, "last": 2030, "replaces": 1}
+    assert ok(client.get("/api/sheet")) == s
+    kept = ok(client.post("/api/sheet/keep", json=goals))
+    assert kept["years"] == s["years"] and kept["goals"][str(cash)] == {"2028": dollars(2)}
+    for y in tried:
+        if y["when"] == "ahead":
+            assert abs(kept["goals"]["0"][str(y["year"])] - y["net"]) <= 50
+    assert set(kept["goals"]) == {"0", *(str(i) for i in (cash, account, super_, home, loan))}
+    assert ok(client.post("/api/sheet/keep/undo")) == s
+
+    for bad, status in (
+        ({}, 422),
+        ({"as": "sheet", "look": True}, 422),
+        ({"as": "sheet", "extra": 0, "rows": []}, 422),
+        ({"as": "sheet", "into": home}, 404),
+    ):
+        assert client.post("/api/sheet/keep", json=({**change, **bad})).status_code == status
+
+
+def test_keeping_extra_before_an_accounts_own_savings_start(client: TestClient) -> None:
+    row = {
+        "name": "Savings",
+        "kind": "bank",
+        "offsets": 1,
+        "yearly": dollars(1000),
+        "yearly_from": 2029,
+        "values": {"2026": dollars(5000)},
+    }
+    s = ok(client.post("/api/sheet", json={"last_year": 2031, "rows": [row]}))
+    body = {"as": "sheet", "extra": dollars(100), "into": s["rows"][0]["id"]}
+    kept = ok(client.post("/api/sheet/keep", json=body))
+    assert [y["net"] for y in kept["years"]] == [dollars(v) for v in (5000, 5100, 5200, 6300, 7400, 8500)]

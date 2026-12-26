@@ -35,7 +35,7 @@ copy that survives losing the machine, copy `data/` and `.env` somewhere else no
   put when the sheet changes, and show on it too. Balances are kept by date as you update them, so goals are judged by the pace you're
   really saving and repaying at.
 - **What if:** a slider for each item's growth and savings, your loan's rate and repayments, and extra savings, with net
-  worth moving across every year. Nothing there is saved.
+  worth moving across every year. Keep one by putting it on the sheet or making it your goals.
 - **Early retirement:** the first year the sheet could pay for life without work, what you could spend a year by when you
   stop, and how long the money lasts.
 - **Household:** everyone signs in as themselves.
