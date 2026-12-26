@@ -9,52 +9,18 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as SplatRouteImport } from './routes/$'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as LoginRouteImport } from './routes/login'
-import { Route as SetupRouteImport } from './routes/setup'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
-import { Route as AppAccountsRouteImport } from './routes/_app/accounts'
-import { Route as AppBalanceSheetRouteImport } from './routes/_app/balance-sheet'
-import { Route as AppBillsRouteImport } from './routes/_app/bills'
-import { Route as AppBudgetsRouteImport } from './routes/_app/budgets'
-import { Route as AppCryptoRouteImport } from './routes/_app/crypto'
-import { Route as AppDesignRouteImport } from './routes/_app/design'
-import { Route as AppEarlyRetirementRouteImport } from './routes/_app/early-retirement'
-import { Route as AppImportRouteImport } from './routes/_app/import'
-import { Route as AppInvestmentsRouteImport } from './routes/_app/investments'
-import { Route as AppLoanRouteImport } from './routes/_app/loan'
-import { Route as AppMerchantsRouteImport } from './routes/_app/merchants'
-import { Route as AppNetWorthRouteImport } from './routes/_app/net-worth'
-import { Route as AppRetirementRouteImport } from './routes/_app/retirement'
-import { Route as AppRulesRouteImport } from './routes/_app/rules'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
-import { Route as AppSortRouteImport } from './routes/_app/sort'
-import { Route as AppSpendingRouteImport } from './routes/_app/spending'
-import { Route as AppTransactionsRouteImport } from './routes/_app/transactions'
-import { Route as AppAccountsAccountIdRouteImport } from './routes/_app/accounts_.$accountId'
-import { Route as AppBalanceSheetUpdateRouteImport } from './routes/_app/balance-sheet_.update'
-import { Route as AppBillsBillIdRouteImport } from './routes/_app/bills_.$billId'
-import { Route as AppBillsSpottedRouteImport } from './routes/_app/bills_.spotted'
-import { Route as AppEarlyRetirementAssumptionsRouteImport } from './routes/_app/early-retirement_.assumptions'
-import { Route as AppEarlyRetirementBridgeRouteImport } from './routes/_app/early-retirement_.bridge'
-import { Route as AppEarlyRetirementCheckinRouteImport } from './routes/_app/early-retirement_.checkin'
-import { Route as AppEarlyRetirementCheckpointsRouteImport } from './routes/_app/early-retirement_.checkpoints'
-import { Route as AppEarlyRetirementCloseRouteImport } from './routes/_app/early-retirement_.close'
-import { Route as AppEarlyRetirementDebtRouteImport } from './routes/_app/early-retirement_.debt'
-import { Route as AppEarlyRetirementDrawdownRouteImport } from './routes/_app/early-retirement_.drawdown'
-import { Route as AppEarlyRetirementNextRouteImport } from './routes/_app/early-retirement_.next'
-import { Route as AppEarlyRetirementScenariosRouteImport } from './routes/_app/early-retirement_.scenarios'
-import { Route as AppEarlyRetirementSetupRouteImport } from './routes/_app/early-retirement_.setup'
-import { Route as AppEarlyRetirementStressRouteImport } from './routes/_app/early-retirement_.stress'
-import { Route as AppEarlyRetirementSuperRouteImport } from './routes/_app/early-retirement_.super'
-import { Route as AppGoalsGoalIdRouteImport } from './routes/_app/goals_.$goalId'
-import { Route as AppInvestmentsFundIdRouteImport } from './routes/_app/investments_.$fundId'
-import { Route as AppMerchantsKeyRouteImport } from './routes/_app/merchants_.$key'
-import { Route as AppNetWorthAssetIdRouteImport } from './routes/_app/net-worth_.$assetId'
-import { Route as AppRetirementStatementRouteImport } from './routes/_app/retirement_.statement'
-import { Route as AppSpendingCategoryIdRouteImport } from './routes/_app/spending_.$categoryId'
-import { Route as AppRetirementSuperPersonIdRouteImport } from './routes/_app/retirement_.super.$personId'
+import { Route as AppUpdateRouteImport } from './routes/_app/update'
 
+const SplatRoute = SplatRouteImport.update({
+  id: '/$',
+  path: '/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AppRoute = AppRouteImport.update({
   id: '/_app',
   getParentRoute: () => rootRouteImport,
@@ -64,84 +30,9 @@ const LoginRoute = LoginRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
-const SetupRoute = SetupRouteImport.update({
-  id: '/setup',
-  path: '/setup',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppAccountsRoute = AppAccountsRouteImport.update({
-  id: '/accounts',
-  path: '/accounts',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppBalanceSheetRoute = AppBalanceSheetRouteImport.update({
-  id: '/balance-sheet',
-  path: '/balance-sheet',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppBillsRoute = AppBillsRouteImport.update({
-  id: '/bills',
-  path: '/bills',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppBudgetsRoute = AppBudgetsRouteImport.update({
-  id: '/budgets',
-  path: '/budgets',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppCryptoRoute = AppCryptoRouteImport.update({
-  id: '/crypto',
-  path: '/crypto',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppDesignRoute = AppDesignRouteImport.update({
-  id: '/design',
-  path: '/design',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppEarlyRetirementRoute = AppEarlyRetirementRouteImport.update({
-  id: '/early-retirement',
-  path: '/early-retirement',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppImportRoute = AppImportRouteImport.update({
-  id: '/import',
-  path: '/import',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppInvestmentsRoute = AppInvestmentsRouteImport.update({
-  id: '/investments',
-  path: '/investments',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppLoanRoute = AppLoanRouteImport.update({
-  id: '/loan',
-  path: '/loan',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppMerchantsRoute = AppMerchantsRouteImport.update({
-  id: '/merchants',
-  path: '/merchants',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppNetWorthRoute = AppNetWorthRouteImport.update({
-  id: '/net-worth',
-  path: '/net-worth',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppRetirementRoute = AppRetirementRouteImport.update({
-  id: '/retirement',
-  path: '/retirement',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppRulesRoute = AppRulesRouteImport.update({
-  id: '/rules',
-  path: '/rules',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSettingsRoute = AppSettingsRouteImport.update({
@@ -149,435 +40,65 @@ const AppSettingsRoute = AppSettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => AppRoute,
 } as any)
-const AppSortRoute = AppSortRouteImport.update({
-  id: '/sort',
-  path: '/sort',
+const AppUpdateRoute = AppUpdateRouteImport.update({
+  id: '/update',
+  path: '/update',
   getParentRoute: () => AppRoute,
 } as any)
-const AppSpendingRoute = AppSpendingRouteImport.update({
-  id: '/spending',
-  path: '/spending',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppTransactionsRoute = AppTransactionsRouteImport.update({
-  id: '/transactions',
-  path: '/transactions',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppAccountsAccountIdRoute = AppAccountsAccountIdRouteImport.update({
-  id: '/accounts_/$accountId',
-  path: '/accounts/$accountId',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppBalanceSheetUpdateRoute = AppBalanceSheetUpdateRouteImport.update({
-  id: '/balance-sheet_/update',
-  path: '/balance-sheet/update',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppBillsBillIdRoute = AppBillsBillIdRouteImport.update({
-  id: '/bills_/$billId',
-  path: '/bills/$billId',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppBillsSpottedRoute = AppBillsSpottedRouteImport.update({
-  id: '/bills_/spotted',
-  path: '/bills/spotted',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppEarlyRetirementAssumptionsRoute =
-  AppEarlyRetirementAssumptionsRouteImport.update({
-    id: '/early-retirement_/assumptions',
-    path: '/early-retirement/assumptions',
-    getParentRoute: () => AppRoute,
-  } as any)
-const AppEarlyRetirementBridgeRoute =
-  AppEarlyRetirementBridgeRouteImport.update({
-    id: '/early-retirement_/bridge',
-    path: '/early-retirement/bridge',
-    getParentRoute: () => AppRoute,
-  } as any)
-const AppEarlyRetirementCheckinRoute =
-  AppEarlyRetirementCheckinRouteImport.update({
-    id: '/early-retirement_/checkin',
-    path: '/early-retirement/checkin',
-    getParentRoute: () => AppRoute,
-  } as any)
-const AppEarlyRetirementCheckpointsRoute =
-  AppEarlyRetirementCheckpointsRouteImport.update({
-    id: '/early-retirement_/checkpoints',
-    path: '/early-retirement/checkpoints',
-    getParentRoute: () => AppRoute,
-  } as any)
-const AppEarlyRetirementCloseRoute = AppEarlyRetirementCloseRouteImport.update({
-  id: '/early-retirement_/close',
-  path: '/early-retirement/close',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppEarlyRetirementDebtRoute = AppEarlyRetirementDebtRouteImport.update({
-  id: '/early-retirement_/debt',
-  path: '/early-retirement/debt',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppEarlyRetirementDrawdownRoute =
-  AppEarlyRetirementDrawdownRouteImport.update({
-    id: '/early-retirement_/drawdown',
-    path: '/early-retirement/drawdown',
-    getParentRoute: () => AppRoute,
-  } as any)
-const AppEarlyRetirementNextRoute = AppEarlyRetirementNextRouteImport.update({
-  id: '/early-retirement_/next',
-  path: '/early-retirement/next',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppEarlyRetirementScenariosRoute =
-  AppEarlyRetirementScenariosRouteImport.update({
-    id: '/early-retirement_/scenarios',
-    path: '/early-retirement/scenarios',
-    getParentRoute: () => AppRoute,
-  } as any)
-const AppEarlyRetirementSetupRoute = AppEarlyRetirementSetupRouteImport.update({
-  id: '/early-retirement_/setup',
-  path: '/early-retirement/setup',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppEarlyRetirementStressRoute =
-  AppEarlyRetirementStressRouteImport.update({
-    id: '/early-retirement_/stress',
-    path: '/early-retirement/stress',
-    getParentRoute: () => AppRoute,
-  } as any)
-const AppEarlyRetirementSuperRoute = AppEarlyRetirementSuperRouteImport.update({
-  id: '/early-retirement_/super',
-  path: '/early-retirement/super',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppGoalsGoalIdRoute = AppGoalsGoalIdRouteImport.update({
-  id: '/goals_/$goalId',
-  path: '/goals/$goalId',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppInvestmentsFundIdRoute = AppInvestmentsFundIdRouteImport.update({
-  id: '/investments_/$fundId',
-  path: '/investments/$fundId',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppMerchantsKeyRoute = AppMerchantsKeyRouteImport.update({
-  id: '/merchants_/$key',
-  path: '/merchants/$key',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppNetWorthAssetIdRoute = AppNetWorthAssetIdRouteImport.update({
-  id: '/net-worth_/$assetId',
-  path: '/net-worth/$assetId',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppRetirementStatementRoute = AppRetirementStatementRouteImport.update({
-  id: '/retirement_/statement',
-  path: '/retirement/statement',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppSpendingCategoryIdRoute = AppSpendingCategoryIdRouteImport.update({
-  id: '/spending_/$categoryId',
-  path: '/spending/$categoryId',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppRetirementSuperPersonIdRoute =
-  AppRetirementSuperPersonIdRouteImport.update({
-    id: '/retirement_/super/$personId',
-    path: '/retirement/super/$personId',
-    getParentRoute: () => AppRoute,
-  } as any)
 
 export interface FileRoutesByFullPath {
+  '/$': typeof SplatRoute
   '/': typeof AppIndexRoute
   '/login': typeof LoginRoute
-  '/setup': typeof SetupRoute
-  '/accounts': typeof AppAccountsRoute
-  '/balance-sheet': typeof AppBalanceSheetRoute
-  '/bills': typeof AppBillsRoute
-  '/budgets': typeof AppBudgetsRoute
-  '/crypto': typeof AppCryptoRoute
-  '/design': typeof AppDesignRoute
-  '/early-retirement': typeof AppEarlyRetirementRoute
-  '/import': typeof AppImportRoute
-  '/investments': typeof AppInvestmentsRoute
-  '/loan': typeof AppLoanRoute
-  '/merchants': typeof AppMerchantsRoute
-  '/net-worth': typeof AppNetWorthRoute
-  '/retirement': typeof AppRetirementRoute
-  '/rules': typeof AppRulesRoute
   '/settings': typeof AppSettingsRoute
-  '/sort': typeof AppSortRoute
-  '/spending': typeof AppSpendingRoute
-  '/transactions': typeof AppTransactionsRoute
-  '/accounts/$accountId': typeof AppAccountsAccountIdRoute
-  '/balance-sheet/update': typeof AppBalanceSheetUpdateRoute
-  '/bills/$billId': typeof AppBillsBillIdRoute
-  '/bills/spotted': typeof AppBillsSpottedRoute
-  '/early-retirement/assumptions': typeof AppEarlyRetirementAssumptionsRoute
-  '/early-retirement/bridge': typeof AppEarlyRetirementBridgeRoute
-  '/early-retirement/checkin': typeof AppEarlyRetirementCheckinRoute
-  '/early-retirement/checkpoints': typeof AppEarlyRetirementCheckpointsRoute
-  '/early-retirement/close': typeof AppEarlyRetirementCloseRoute
-  '/early-retirement/debt': typeof AppEarlyRetirementDebtRoute
-  '/early-retirement/drawdown': typeof AppEarlyRetirementDrawdownRoute
-  '/early-retirement/next': typeof AppEarlyRetirementNextRoute
-  '/early-retirement/scenarios': typeof AppEarlyRetirementScenariosRoute
-  '/early-retirement/setup': typeof AppEarlyRetirementSetupRoute
-  '/early-retirement/stress': typeof AppEarlyRetirementStressRoute
-  '/early-retirement/super': typeof AppEarlyRetirementSuperRoute
-  '/goals/$goalId': typeof AppGoalsGoalIdRoute
-  '/investments/$fundId': typeof AppInvestmentsFundIdRoute
-  '/merchants/$key': typeof AppMerchantsKeyRoute
-  '/net-worth/$assetId': typeof AppNetWorthAssetIdRoute
-  '/retirement/statement': typeof AppRetirementStatementRoute
-  '/spending/$categoryId': typeof AppSpendingCategoryIdRoute
-  '/retirement/super/$personId': typeof AppRetirementSuperPersonIdRoute
+  '/update': typeof AppUpdateRoute
 }
 export interface FileRoutesByTo {
+  '/$': typeof SplatRoute
   '/login': typeof LoginRoute
-  '/setup': typeof SetupRoute
-  '/accounts': typeof AppAccountsRoute
-  '/balance-sheet': typeof AppBalanceSheetRoute
-  '/bills': typeof AppBillsRoute
-  '/budgets': typeof AppBudgetsRoute
-  '/crypto': typeof AppCryptoRoute
-  '/design': typeof AppDesignRoute
-  '/early-retirement': typeof AppEarlyRetirementRoute
-  '/import': typeof AppImportRoute
-  '/investments': typeof AppInvestmentsRoute
-  '/loan': typeof AppLoanRoute
-  '/merchants': typeof AppMerchantsRoute
-  '/net-worth': typeof AppNetWorthRoute
-  '/retirement': typeof AppRetirementRoute
-  '/rules': typeof AppRulesRoute
   '/settings': typeof AppSettingsRoute
-  '/sort': typeof AppSortRoute
-  '/spending': typeof AppSpendingRoute
-  '/transactions': typeof AppTransactionsRoute
+  '/update': typeof AppUpdateRoute
   '/': typeof AppIndexRoute
-  '/accounts/$accountId': typeof AppAccountsAccountIdRoute
-  '/balance-sheet/update': typeof AppBalanceSheetUpdateRoute
-  '/bills/$billId': typeof AppBillsBillIdRoute
-  '/bills/spotted': typeof AppBillsSpottedRoute
-  '/early-retirement/assumptions': typeof AppEarlyRetirementAssumptionsRoute
-  '/early-retirement/bridge': typeof AppEarlyRetirementBridgeRoute
-  '/early-retirement/checkin': typeof AppEarlyRetirementCheckinRoute
-  '/early-retirement/checkpoints': typeof AppEarlyRetirementCheckpointsRoute
-  '/early-retirement/close': typeof AppEarlyRetirementCloseRoute
-  '/early-retirement/debt': typeof AppEarlyRetirementDebtRoute
-  '/early-retirement/drawdown': typeof AppEarlyRetirementDrawdownRoute
-  '/early-retirement/next': typeof AppEarlyRetirementNextRoute
-  '/early-retirement/scenarios': typeof AppEarlyRetirementScenariosRoute
-  '/early-retirement/setup': typeof AppEarlyRetirementSetupRoute
-  '/early-retirement/stress': typeof AppEarlyRetirementStressRoute
-  '/early-retirement/super': typeof AppEarlyRetirementSuperRoute
-  '/goals/$goalId': typeof AppGoalsGoalIdRoute
-  '/investments/$fundId': typeof AppInvestmentsFundIdRoute
-  '/merchants/$key': typeof AppMerchantsKeyRoute
-  '/net-worth/$assetId': typeof AppNetWorthAssetIdRoute
-  '/retirement/statement': typeof AppRetirementStatementRoute
-  '/spending/$categoryId': typeof AppSpendingCategoryIdRoute
-  '/retirement/super/$personId': typeof AppRetirementSuperPersonIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
+  '/$': typeof SplatRoute
   '/_app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
-  '/setup': typeof SetupRoute
-  '/_app/accounts': typeof AppAccountsRoute
-  '/_app/balance-sheet': typeof AppBalanceSheetRoute
-  '/_app/bills': typeof AppBillsRoute
-  '/_app/budgets': typeof AppBudgetsRoute
-  '/_app/crypto': typeof AppCryptoRoute
-  '/_app/design': typeof AppDesignRoute
-  '/_app/early-retirement': typeof AppEarlyRetirementRoute
-  '/_app/import': typeof AppImportRoute
-  '/_app/investments': typeof AppInvestmentsRoute
-  '/_app/loan': typeof AppLoanRoute
-  '/_app/merchants': typeof AppMerchantsRoute
-  '/_app/net-worth': typeof AppNetWorthRoute
-  '/_app/retirement': typeof AppRetirementRoute
-  '/_app/rules': typeof AppRulesRoute
   '/_app/settings': typeof AppSettingsRoute
-  '/_app/sort': typeof AppSortRoute
-  '/_app/spending': typeof AppSpendingRoute
-  '/_app/transactions': typeof AppTransactionsRoute
+  '/_app/update': typeof AppUpdateRoute
   '/_app/': typeof AppIndexRoute
-  '/_app/accounts_/$accountId': typeof AppAccountsAccountIdRoute
-  '/_app/balance-sheet_/update': typeof AppBalanceSheetUpdateRoute
-  '/_app/bills_/$billId': typeof AppBillsBillIdRoute
-  '/_app/bills_/spotted': typeof AppBillsSpottedRoute
-  '/_app/early-retirement_/assumptions': typeof AppEarlyRetirementAssumptionsRoute
-  '/_app/early-retirement_/bridge': typeof AppEarlyRetirementBridgeRoute
-  '/_app/early-retirement_/checkin': typeof AppEarlyRetirementCheckinRoute
-  '/_app/early-retirement_/checkpoints': typeof AppEarlyRetirementCheckpointsRoute
-  '/_app/early-retirement_/close': typeof AppEarlyRetirementCloseRoute
-  '/_app/early-retirement_/debt': typeof AppEarlyRetirementDebtRoute
-  '/_app/early-retirement_/drawdown': typeof AppEarlyRetirementDrawdownRoute
-  '/_app/early-retirement_/next': typeof AppEarlyRetirementNextRoute
-  '/_app/early-retirement_/scenarios': typeof AppEarlyRetirementScenariosRoute
-  '/_app/early-retirement_/setup': typeof AppEarlyRetirementSetupRoute
-  '/_app/early-retirement_/stress': typeof AppEarlyRetirementStressRoute
-  '/_app/early-retirement_/super': typeof AppEarlyRetirementSuperRoute
-  '/_app/goals_/$goalId': typeof AppGoalsGoalIdRoute
-  '/_app/investments_/$fundId': typeof AppInvestmentsFundIdRoute
-  '/_app/merchants_/$key': typeof AppMerchantsKeyRoute
-  '/_app/net-worth_/$assetId': typeof AppNetWorthAssetIdRoute
-  '/_app/retirement_/statement': typeof AppRetirementStatementRoute
-  '/_app/spending_/$categoryId': typeof AppSpendingCategoryIdRoute
-  '/_app/retirement_/super/$personId': typeof AppRetirementSuperPersonIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths:
-    | '/'
-    | '/login'
-    | '/setup'
-    | '/accounts'
-    | '/balance-sheet'
-    | '/bills'
-    | '/budgets'
-    | '/crypto'
-    | '/design'
-    | '/early-retirement'
-    | '/import'
-    | '/investments'
-    | '/loan'
-    | '/merchants'
-    | '/net-worth'
-    | '/retirement'
-    | '/rules'
-    | '/settings'
-    | '/sort'
-    | '/spending'
-    | '/transactions'
-    | '/accounts/$accountId'
-    | '/balance-sheet/update'
-    | '/bills/$billId'
-    | '/bills/spotted'
-    | '/early-retirement/assumptions'
-    | '/early-retirement/bridge'
-    | '/early-retirement/checkin'
-    | '/early-retirement/checkpoints'
-    | '/early-retirement/close'
-    | '/early-retirement/debt'
-    | '/early-retirement/drawdown'
-    | '/early-retirement/next'
-    | '/early-retirement/scenarios'
-    | '/early-retirement/setup'
-    | '/early-retirement/stress'
-    | '/early-retirement/super'
-    | '/goals/$goalId'
-    | '/investments/$fundId'
-    | '/merchants/$key'
-    | '/net-worth/$assetId'
-    | '/retirement/statement'
-    | '/spending/$categoryId'
-    | '/retirement/super/$personId'
+  fullPaths: '/$' | '/' | '/login' | '/settings' | '/update'
   fileRoutesByTo: FileRoutesByTo
-  to:
-    | '/login'
-    | '/setup'
-    | '/accounts'
-    | '/balance-sheet'
-    | '/bills'
-    | '/budgets'
-    | '/crypto'
-    | '/design'
-    | '/early-retirement'
-    | '/import'
-    | '/investments'
-    | '/loan'
-    | '/merchants'
-    | '/net-worth'
-    | '/retirement'
-    | '/rules'
-    | '/settings'
-    | '/sort'
-    | '/spending'
-    | '/transactions'
-    | '/'
-    | '/accounts/$accountId'
-    | '/balance-sheet/update'
-    | '/bills/$billId'
-    | '/bills/spotted'
-    | '/early-retirement/assumptions'
-    | '/early-retirement/bridge'
-    | '/early-retirement/checkin'
-    | '/early-retirement/checkpoints'
-    | '/early-retirement/close'
-    | '/early-retirement/debt'
-    | '/early-retirement/drawdown'
-    | '/early-retirement/next'
-    | '/early-retirement/scenarios'
-    | '/early-retirement/setup'
-    | '/early-retirement/stress'
-    | '/early-retirement/super'
-    | '/goals/$goalId'
-    | '/investments/$fundId'
-    | '/merchants/$key'
-    | '/net-worth/$assetId'
-    | '/retirement/statement'
-    | '/spending/$categoryId'
-    | '/retirement/super/$personId'
+  to: '/$' | '/login' | '/settings' | '/update' | '/'
   id:
     | '__root__'
+    | '/$'
     | '/_app'
     | '/login'
-    | '/setup'
-    | '/_app/accounts'
-    | '/_app/balance-sheet'
-    | '/_app/bills'
-    | '/_app/budgets'
-    | '/_app/crypto'
-    | '/_app/design'
-    | '/_app/early-retirement'
-    | '/_app/import'
-    | '/_app/investments'
-    | '/_app/loan'
-    | '/_app/merchants'
-    | '/_app/net-worth'
-    | '/_app/retirement'
-    | '/_app/rules'
     | '/_app/settings'
-    | '/_app/sort'
-    | '/_app/spending'
-    | '/_app/transactions'
+    | '/_app/update'
     | '/_app/'
-    | '/_app/accounts_/$accountId'
-    | '/_app/balance-sheet_/update'
-    | '/_app/bills_/$billId'
-    | '/_app/bills_/spotted'
-    | '/_app/early-retirement_/assumptions'
-    | '/_app/early-retirement_/bridge'
-    | '/_app/early-retirement_/checkin'
-    | '/_app/early-retirement_/checkpoints'
-    | '/_app/early-retirement_/close'
-    | '/_app/early-retirement_/debt'
-    | '/_app/early-retirement_/drawdown'
-    | '/_app/early-retirement_/next'
-    | '/_app/early-retirement_/scenarios'
-    | '/_app/early-retirement_/setup'
-    | '/_app/early-retirement_/stress'
-    | '/_app/early-retirement_/super'
-    | '/_app/goals_/$goalId'
-    | '/_app/investments_/$fundId'
-    | '/_app/merchants_/$key'
-    | '/_app/net-worth_/$assetId'
-    | '/_app/retirement_/statement'
-    | '/_app/spending_/$categoryId'
-    | '/_app/retirement_/super/$personId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
+  SplatRoute: typeof SplatRoute
   AppRoute: typeof AppRouteWithChildren
   LoginRoute: typeof LoginRoute
-  SetupRoute: typeof SetupRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/$': {
+      id: '/$'
+      path: '/$'
+      fullPath: '/$'
+      preLoaderRoute: typeof SplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_app': {
       id: '/_app'
       path: ''
@@ -592,116 +113,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/setup': {
-      id: '/setup'
-      path: '/setup'
-      fullPath: '/setup'
-      preLoaderRoute: typeof SetupRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/_app/': {
       id: '/_app/'
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof AppIndexRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/accounts': {
-      id: '/_app/accounts'
-      path: '/accounts'
-      fullPath: '/accounts'
-      preLoaderRoute: typeof AppAccountsRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/balance-sheet': {
-      id: '/_app/balance-sheet'
-      path: '/balance-sheet'
-      fullPath: '/balance-sheet'
-      preLoaderRoute: typeof AppBalanceSheetRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/bills': {
-      id: '/_app/bills'
-      path: '/bills'
-      fullPath: '/bills'
-      preLoaderRoute: typeof AppBillsRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/budgets': {
-      id: '/_app/budgets'
-      path: '/budgets'
-      fullPath: '/budgets'
-      preLoaderRoute: typeof AppBudgetsRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/crypto': {
-      id: '/_app/crypto'
-      path: '/crypto'
-      fullPath: '/crypto'
-      preLoaderRoute: typeof AppCryptoRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/design': {
-      id: '/_app/design'
-      path: '/design'
-      fullPath: '/design'
-      preLoaderRoute: typeof AppDesignRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/early-retirement': {
-      id: '/_app/early-retirement'
-      path: '/early-retirement'
-      fullPath: '/early-retirement'
-      preLoaderRoute: typeof AppEarlyRetirementRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/import': {
-      id: '/_app/import'
-      path: '/import'
-      fullPath: '/import'
-      preLoaderRoute: typeof AppImportRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/investments': {
-      id: '/_app/investments'
-      path: '/investments'
-      fullPath: '/investments'
-      preLoaderRoute: typeof AppInvestmentsRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/loan': {
-      id: '/_app/loan'
-      path: '/loan'
-      fullPath: '/loan'
-      preLoaderRoute: typeof AppLoanRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/merchants': {
-      id: '/_app/merchants'
-      path: '/merchants'
-      fullPath: '/merchants'
-      preLoaderRoute: typeof AppMerchantsRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/net-worth': {
-      id: '/_app/net-worth'
-      path: '/net-worth'
-      fullPath: '/net-worth'
-      preLoaderRoute: typeof AppNetWorthRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/retirement': {
-      id: '/_app/retirement'
-      path: '/retirement'
-      fullPath: '/retirement'
-      preLoaderRoute: typeof AppRetirementRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/rules': {
-      id: '/_app/rules'
-      path: '/rules'
-      fullPath: '/rules'
-      preLoaderRoute: typeof AppRulesRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/settings': {
@@ -711,287 +127,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsRouteImport
       parentRoute: typeof AppRoute
     }
-    '/_app/sort': {
-      id: '/_app/sort'
-      path: '/sort'
-      fullPath: '/sort'
-      preLoaderRoute: typeof AppSortRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/spending': {
-      id: '/_app/spending'
-      path: '/spending'
-      fullPath: '/spending'
-      preLoaderRoute: typeof AppSpendingRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/transactions': {
-      id: '/_app/transactions'
-      path: '/transactions'
-      fullPath: '/transactions'
-      preLoaderRoute: typeof AppTransactionsRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/accounts_/$accountId': {
-      id: '/_app/accounts_/$accountId'
-      path: '/accounts/$accountId'
-      fullPath: '/accounts/$accountId'
-      preLoaderRoute: typeof AppAccountsAccountIdRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/balance-sheet_/update': {
-      id: '/_app/balance-sheet_/update'
-      path: '/balance-sheet/update'
-      fullPath: '/balance-sheet/update'
-      preLoaderRoute: typeof AppBalanceSheetUpdateRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/bills_/$billId': {
-      id: '/_app/bills_/$billId'
-      path: '/bills/$billId'
-      fullPath: '/bills/$billId'
-      preLoaderRoute: typeof AppBillsBillIdRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/bills_/spotted': {
-      id: '/_app/bills_/spotted'
-      path: '/bills/spotted'
-      fullPath: '/bills/spotted'
-      preLoaderRoute: typeof AppBillsSpottedRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/early-retirement_/assumptions': {
-      id: '/_app/early-retirement_/assumptions'
-      path: '/early-retirement/assumptions'
-      fullPath: '/early-retirement/assumptions'
-      preLoaderRoute: typeof AppEarlyRetirementAssumptionsRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/early-retirement_/bridge': {
-      id: '/_app/early-retirement_/bridge'
-      path: '/early-retirement/bridge'
-      fullPath: '/early-retirement/bridge'
-      preLoaderRoute: typeof AppEarlyRetirementBridgeRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/early-retirement_/checkin': {
-      id: '/_app/early-retirement_/checkin'
-      path: '/early-retirement/checkin'
-      fullPath: '/early-retirement/checkin'
-      preLoaderRoute: typeof AppEarlyRetirementCheckinRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/early-retirement_/checkpoints': {
-      id: '/_app/early-retirement_/checkpoints'
-      path: '/early-retirement/checkpoints'
-      fullPath: '/early-retirement/checkpoints'
-      preLoaderRoute: typeof AppEarlyRetirementCheckpointsRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/early-retirement_/close': {
-      id: '/_app/early-retirement_/close'
-      path: '/early-retirement/close'
-      fullPath: '/early-retirement/close'
-      preLoaderRoute: typeof AppEarlyRetirementCloseRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/early-retirement_/debt': {
-      id: '/_app/early-retirement_/debt'
-      path: '/early-retirement/debt'
-      fullPath: '/early-retirement/debt'
-      preLoaderRoute: typeof AppEarlyRetirementDebtRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/early-retirement_/drawdown': {
-      id: '/_app/early-retirement_/drawdown'
-      path: '/early-retirement/drawdown'
-      fullPath: '/early-retirement/drawdown'
-      preLoaderRoute: typeof AppEarlyRetirementDrawdownRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/early-retirement_/next': {
-      id: '/_app/early-retirement_/next'
-      path: '/early-retirement/next'
-      fullPath: '/early-retirement/next'
-      preLoaderRoute: typeof AppEarlyRetirementNextRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/early-retirement_/scenarios': {
-      id: '/_app/early-retirement_/scenarios'
-      path: '/early-retirement/scenarios'
-      fullPath: '/early-retirement/scenarios'
-      preLoaderRoute: typeof AppEarlyRetirementScenariosRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/early-retirement_/setup': {
-      id: '/_app/early-retirement_/setup'
-      path: '/early-retirement/setup'
-      fullPath: '/early-retirement/setup'
-      preLoaderRoute: typeof AppEarlyRetirementSetupRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/early-retirement_/stress': {
-      id: '/_app/early-retirement_/stress'
-      path: '/early-retirement/stress'
-      fullPath: '/early-retirement/stress'
-      preLoaderRoute: typeof AppEarlyRetirementStressRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/early-retirement_/super': {
-      id: '/_app/early-retirement_/super'
-      path: '/early-retirement/super'
-      fullPath: '/early-retirement/super'
-      preLoaderRoute: typeof AppEarlyRetirementSuperRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/goals_/$goalId': {
-      id: '/_app/goals_/$goalId'
-      path: '/goals/$goalId'
-      fullPath: '/goals/$goalId'
-      preLoaderRoute: typeof AppGoalsGoalIdRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/investments_/$fundId': {
-      id: '/_app/investments_/$fundId'
-      path: '/investments/$fundId'
-      fullPath: '/investments/$fundId'
-      preLoaderRoute: typeof AppInvestmentsFundIdRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/merchants_/$key': {
-      id: '/_app/merchants_/$key'
-      path: '/merchants/$key'
-      fullPath: '/merchants/$key'
-      preLoaderRoute: typeof AppMerchantsKeyRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/net-worth_/$assetId': {
-      id: '/_app/net-worth_/$assetId'
-      path: '/net-worth/$assetId'
-      fullPath: '/net-worth/$assetId'
-      preLoaderRoute: typeof AppNetWorthAssetIdRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/retirement_/statement': {
-      id: '/_app/retirement_/statement'
-      path: '/retirement/statement'
-      fullPath: '/retirement/statement'
-      preLoaderRoute: typeof AppRetirementStatementRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/spending_/$categoryId': {
-      id: '/_app/spending_/$categoryId'
-      path: '/spending/$categoryId'
-      fullPath: '/spending/$categoryId'
-      preLoaderRoute: typeof AppSpendingCategoryIdRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/retirement_/super/$personId': {
-      id: '/_app/retirement_/super/$personId'
-      path: '/retirement/super/$personId'
-      fullPath: '/retirement/super/$personId'
-      preLoaderRoute: typeof AppRetirementSuperPersonIdRouteImport
+    '/_app/update': {
+      id: '/_app/update'
+      path: '/update'
+      fullPath: '/update'
+      preLoaderRoute: typeof AppUpdateRouteImport
       parentRoute: typeof AppRoute
     }
   }
 }
 
 interface AppRouteChildren {
-  AppAccountsRoute: typeof AppAccountsRoute
-  AppBalanceSheetRoute: typeof AppBalanceSheetRoute
-  AppBillsRoute: typeof AppBillsRoute
-  AppBudgetsRoute: typeof AppBudgetsRoute
-  AppCryptoRoute: typeof AppCryptoRoute
-  AppDesignRoute: typeof AppDesignRoute
-  AppEarlyRetirementRoute: typeof AppEarlyRetirementRoute
-  AppImportRoute: typeof AppImportRoute
-  AppInvestmentsRoute: typeof AppInvestmentsRoute
-  AppLoanRoute: typeof AppLoanRoute
-  AppMerchantsRoute: typeof AppMerchantsRoute
-  AppNetWorthRoute: typeof AppNetWorthRoute
-  AppRetirementRoute: typeof AppRetirementRoute
-  AppRulesRoute: typeof AppRulesRoute
   AppSettingsRoute: typeof AppSettingsRoute
-  AppSortRoute: typeof AppSortRoute
-  AppSpendingRoute: typeof AppSpendingRoute
-  AppTransactionsRoute: typeof AppTransactionsRoute
+  AppUpdateRoute: typeof AppUpdateRoute
   AppIndexRoute: typeof AppIndexRoute
-  AppAccountsAccountIdRoute: typeof AppAccountsAccountIdRoute
-  AppBalanceSheetUpdateRoute: typeof AppBalanceSheetUpdateRoute
-  AppBillsBillIdRoute: typeof AppBillsBillIdRoute
-  AppBillsSpottedRoute: typeof AppBillsSpottedRoute
-  AppEarlyRetirementAssumptionsRoute: typeof AppEarlyRetirementAssumptionsRoute
-  AppEarlyRetirementBridgeRoute: typeof AppEarlyRetirementBridgeRoute
-  AppEarlyRetirementCheckinRoute: typeof AppEarlyRetirementCheckinRoute
-  AppEarlyRetirementCheckpointsRoute: typeof AppEarlyRetirementCheckpointsRoute
-  AppEarlyRetirementCloseRoute: typeof AppEarlyRetirementCloseRoute
-  AppEarlyRetirementDebtRoute: typeof AppEarlyRetirementDebtRoute
-  AppEarlyRetirementDrawdownRoute: typeof AppEarlyRetirementDrawdownRoute
-  AppEarlyRetirementNextRoute: typeof AppEarlyRetirementNextRoute
-  AppEarlyRetirementScenariosRoute: typeof AppEarlyRetirementScenariosRoute
-  AppEarlyRetirementSetupRoute: typeof AppEarlyRetirementSetupRoute
-  AppEarlyRetirementStressRoute: typeof AppEarlyRetirementStressRoute
-  AppEarlyRetirementSuperRoute: typeof AppEarlyRetirementSuperRoute
-  AppGoalsGoalIdRoute: typeof AppGoalsGoalIdRoute
-  AppInvestmentsFundIdRoute: typeof AppInvestmentsFundIdRoute
-  AppMerchantsKeyRoute: typeof AppMerchantsKeyRoute
-  AppNetWorthAssetIdRoute: typeof AppNetWorthAssetIdRoute
-  AppRetirementStatementRoute: typeof AppRetirementStatementRoute
-  AppSpendingCategoryIdRoute: typeof AppSpendingCategoryIdRoute
-  AppRetirementSuperPersonIdRoute: typeof AppRetirementSuperPersonIdRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
-  AppAccountsRoute: AppAccountsRoute,
-  AppBalanceSheetRoute: AppBalanceSheetRoute,
-  AppBillsRoute: AppBillsRoute,
-  AppBudgetsRoute: AppBudgetsRoute,
-  AppCryptoRoute: AppCryptoRoute,
-  AppDesignRoute: AppDesignRoute,
-  AppEarlyRetirementRoute: AppEarlyRetirementRoute,
-  AppImportRoute: AppImportRoute,
-  AppInvestmentsRoute: AppInvestmentsRoute,
-  AppLoanRoute: AppLoanRoute,
-  AppMerchantsRoute: AppMerchantsRoute,
-  AppNetWorthRoute: AppNetWorthRoute,
-  AppRetirementRoute: AppRetirementRoute,
-  AppRulesRoute: AppRulesRoute,
   AppSettingsRoute: AppSettingsRoute,
-  AppSortRoute: AppSortRoute,
-  AppSpendingRoute: AppSpendingRoute,
-  AppTransactionsRoute: AppTransactionsRoute,
+  AppUpdateRoute: AppUpdateRoute,
   AppIndexRoute: AppIndexRoute,
-  AppAccountsAccountIdRoute: AppAccountsAccountIdRoute,
-  AppBalanceSheetUpdateRoute: AppBalanceSheetUpdateRoute,
-  AppBillsBillIdRoute: AppBillsBillIdRoute,
-  AppBillsSpottedRoute: AppBillsSpottedRoute,
-  AppEarlyRetirementAssumptionsRoute: AppEarlyRetirementAssumptionsRoute,
-  AppEarlyRetirementBridgeRoute: AppEarlyRetirementBridgeRoute,
-  AppEarlyRetirementCheckinRoute: AppEarlyRetirementCheckinRoute,
-  AppEarlyRetirementCheckpointsRoute: AppEarlyRetirementCheckpointsRoute,
-  AppEarlyRetirementCloseRoute: AppEarlyRetirementCloseRoute,
-  AppEarlyRetirementDebtRoute: AppEarlyRetirementDebtRoute,
-  AppEarlyRetirementDrawdownRoute: AppEarlyRetirementDrawdownRoute,
-  AppEarlyRetirementNextRoute: AppEarlyRetirementNextRoute,
-  AppEarlyRetirementScenariosRoute: AppEarlyRetirementScenariosRoute,
-  AppEarlyRetirementSetupRoute: AppEarlyRetirementSetupRoute,
-  AppEarlyRetirementStressRoute: AppEarlyRetirementStressRoute,
-  AppEarlyRetirementSuperRoute: AppEarlyRetirementSuperRoute,
-  AppGoalsGoalIdRoute: AppGoalsGoalIdRoute,
-  AppInvestmentsFundIdRoute: AppInvestmentsFundIdRoute,
-  AppMerchantsKeyRoute: AppMerchantsKeyRoute,
-  AppNetWorthAssetIdRoute: AppNetWorthAssetIdRoute,
-  AppRetirementStatementRoute: AppRetirementStatementRoute,
-  AppSpendingCategoryIdRoute: AppSpendingCategoryIdRoute,
-  AppRetirementSuperPersonIdRoute: AppRetirementSuperPersonIdRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
+  SplatRoute: SplatRoute,
   AppRoute: AppRouteWithChildren,
   LoginRoute: LoginRoute,
-  SetupRoute: SetupRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

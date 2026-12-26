@@ -2,23 +2,17 @@
 import { useState } from "react";
 import { errorMessage } from "~/features/common/api";
 import { EditPanel } from "~/features/common/entity";
-import { editable, parseMoney } from "~/features/common/format";
+import { parseMoney } from "~/features/common/format";
 import { useToast } from "~/features/common/overlay";
 import { Input } from "~/features/common/ui";
-import { LOOK, useSheetChange, type Sheet, type SheetRow } from "~/features/sheet/api";
+import { LOOK, parseRate, plain, useSheetChange, type Sheet, type SheetRow } from "~/features/sheet/api";
 
 type Draft = { rate: string; yearly: string; from: string };
 const draftOf = (r: SheetRow): Draft => ({
   rate: String(r.rate_bp / 100),
-  yearly: editable(r.yearly).replace(/\.00$/, ""),
+  yearly: plain(r.yearly),
   from: r.yearly_from ? String(r.yearly_from) : "",
 });
-
-/** "6.04" or "6.04%" as basis points; null if it isn't a rate. */
-function parseRate(text: string): number | null {
-  const t = text.replace(/[%\s]/g, "").replace(/^−/, "-");
-  return /^-?(\d+(\.\d{0,2})?|\.\d{1,2})$/.test(t) ? Math.round(Number(t) * 100) : null;
-}
 
 export function AssumePanel({ sheet, open, onClose }: { sheet: Sheet; open: boolean; onClose: () => void }) {
   const toast = useToast();
@@ -33,7 +27,9 @@ export function AssumePanel({ sheet, open, onClose }: { sheet: Sheet; open: bool
     toast("Saved. Every year ahead is worked out again");
     done();
   });
-  const rows = sheet.rows.map((r) => {
+  // What has already finished has no years ahead to work out.
+  const going = sheet.rows.filter((r) => !r.ended || r.ended > sheet.this_year);
+  const rows = going.map((r) => {
     const d = drafts[r.id] ?? draftOf(r);
     const from = d.from.trim() ? (/^\d{4}$/.test(d.from.trim()) ? Number(d.from) : undefined) : null;
     return { r, d, rate: parseRate(d.rate), yearly: parseMoney(d.yearly || "0"), from };

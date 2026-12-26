@@ -27,6 +27,18 @@ async def load(svc: ServicesDep, body: JsonBody):
     return await run(svc.sheet.load, body)
 
 
+@router.post("/rows")
+async def add_row(svc: ServicesDep, body: JsonBody):
+    """Add something owned or owed: {"name": "Car", "kind": "other", "amount": 2700000}."""
+    return await run(svc.sheet.add_row, body)
+
+
+@router.put("/rows/{row_id}")
+async def save_row(svc: ServicesDep, row_id: int, body: JsonBody):
+    """Change an item, finish it ({"ended": 2026}), remove it ({"removed": true}) or put it back."""
+    return await run(svc.sheet.save_row, row_id, body)
+
+
 @router.put("/years/{year}")
 async def save_year(svc: ServicesDep, year: int, body: JsonBody):
     """Type a year's figures: {"values": {"3": 8000000}}, in cents by row."""

@@ -8,7 +8,8 @@ A figure typed for a year always wins. A year without one is worked out from the
   last year, less the year's repayments. Never below nothing.
 - Any other debt: the same, with nothing offsetting it.
 
-What's added (or repaid) can start in a later year (`yearly_from`). Before a row's first typed figure it's nothing.
+What's added (or repaid) can start in a later year (`yearly_from`). Before a row's first typed figure it's nothing, and
+so it is from the year it `ended`.
 """
 
 from __future__ import annotations
@@ -35,11 +36,15 @@ class Row:
     yearly: int = 0
     yearly_from: int | None = None
     offsets: int = NOT_OFFSETTING
+    ended: int | None = None
     typed: dict[int, int] = field(default_factory=dict)
 
     @property
     def owed(self) -> bool:
         return self.kind in DEBTS
+
+    def over(self, year: int) -> bool:
+        return self.ended is not None and year >= self.ended
 
     def adds(self, year: int) -> int:
         return self.yearly if self.yearly_from is None or year >= self.yearly_from else 0
@@ -52,7 +57,9 @@ def project(rows: list[Row], first: int, last: int) -> dict[int, list[int]]:
     for r in (r for r in rows if not r.owed):
         out: list[float] = []
         for y in years:
-            if y in r.typed:
+            if r.over(y):
+                out.append(0.0)
+            elif y in r.typed:
                 out.append(r.typed[y])
             elif not out or not any(t < y for t in r.typed):
                 out.append(0.0)
@@ -64,7 +71,9 @@ def project(rows: list[Row], first: int, last: int) -> dict[int, list[int]]:
     for r in (r for r in rows if r.owed):
         out = []
         for n, y in enumerate(years):
-            if y in r.typed:
+            if r.over(y):
+                out.append(0.0)
+            elif y in r.typed:
                 out.append(r.typed[y])
             elif not out or not any(t < y for t in r.typed):
                 out.append(0.0)
@@ -99,7 +108,7 @@ def columns(rows: list[Row], first: int, last: int, this_year: int, born: int | 
                 "when": "past" if year < this_year else "now" if year == this_year else "ahead",
                 "age": year - born if born else None,
                 "values": {str(i): v for i, v in at.items()},
-                "typed": [r.id for r in rows if year in r.typed],
+                "typed": [r.id for r in rows if year in r.typed and not r.over(year)],
                 "groups": {k: total((k,)) for k in KINDS},
                 "assets": assets,
                 "debts": debts,

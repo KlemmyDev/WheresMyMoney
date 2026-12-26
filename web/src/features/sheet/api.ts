@@ -1,7 +1,7 @@
 /** The yearly balance sheet: its data, and how each kind of row looks. Money in cents. */
 import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiGet, apiSend } from "~/features/common/api";
-import { money } from "~/features/common/format";
+import { editable, money } from "~/features/common/format";
 import { I, type Glyph, type Tone } from "~/features/common/icons";
 
 export type Kind = "home" | "super" | "bank" | "crypto" | "shares" | "other" | "loan" | "debt";
@@ -17,6 +17,8 @@ export type SheetRow = {
   yearly: number;
   yearly_from: number | null;
   offsets: 0 | 1 | 2;
+  /** The first year it's gone (sold, closed, paid off), with its past kept. */
+  ended: number | null;
 };
 
 export type SheetYear = {
@@ -39,7 +41,15 @@ export type SheetYear = {
   effective_mortgage: number | null;
 };
 
-export type Sheet = { this_year: number; rows: SheetRow[]; years: SheetYear[] };
+export type Sheet = {
+  this_year: number;
+  rows: SheetRow[];
+  years: SheetYear[];
+  /** Taken off every year, newest first; each can be put back. */
+  removed: { id: number; name: string; kind: Kind }[];
+  /** With no rows yet: whether balances from before the sheet can start it. */
+  can_start?: boolean;
+};
 
 export const sheetQuery = queryOptions({
   queryKey: ["sheet"],
@@ -70,12 +80,22 @@ export const LOOK: Record<Kind, { name: string; colour: string; g: Glyph; tone: 
   debt: { name: "Other debts", colour: "var(--color-spending-fill)", g: I.list, tone: "spending" },
 };
 export const OWNED: Kind[] = ["home", "super", "bank", "crypto", "shares", "other"];
+export const OWED: Kind[] = ["loan", "debt"];
 export const OWED_COLOUR = LOOK.loan.colour;
 
 /** A group's name: the row's own when it's the only one of its kind (Bitcoin, not Crypto). */
 export function groupName(sheet: Sheet, kind: Kind): string {
   const rows = sheet.rows.filter((r) => r.kind === kind);
   return rows.length === 1 && kind !== "bank" ? rows[0].name : LOOK[kind].name;
+}
+
+/** 500,000, or 1,234.50 when there are cents. */
+export const plain = (c: number) => editable(c).replace(/\.00$/, "");
+
+/** "6.04" or "6.04%" as basis points; null if it isn't a rate. */
+export function parseRate(text: string): number | null {
+  const t = text.replace(/[%\s]/g, "").replace(/^−/, "-");
+  return /^-?(\d+(\.\d{0,2})?|\.\d{1,2})$/.test(t) ? Math.round(Number(t) * 100) : null;
 }
 
 export const signed = (c: number) => money(c, { sign: true });
