@@ -146,6 +146,19 @@ export const tryQuery = (t: SheetTry) =>
     queryFn: () => apiSend<{ years: SheetYear[]; covered: number | null }>("POST", "sheet/try", t),
   });
 
+/** What keeping a what-if as goals would set them for. `into` is the bank item the extra goes in. */
+export const keepLookQuery = (t: SheetTry, into: number | null) =>
+  queryOptions({
+    queryKey: ["sheet-try", "goals", t, into],
+    queryFn: () =>
+      apiSend<{ items: string[]; first: number; last: number; replaces: number }>("POST", "sheet/keep", {
+        ...t,
+        into,
+        as: "goals",
+        look: true,
+      }),
+  });
+
 /** Where something lands each year if nothing changes, given its goals so far. */
 export const guideQuery = (id: number, goals: Record<string, number>) =>
   queryOptions({
@@ -199,6 +212,9 @@ export function parseRate(text: string): number | null {
   const t = text.replace(/[%\s]/g, "").replace(/^−/, "-");
   return /^-?(\d+(\.\d{0,2})?|\.\d{1,2})$/.test(t) ? Math.round(Number(t) * 100) : null;
 }
+
+/** 604 basis points as 6.04%, or 21.0%. */
+export const percent = (bp: number) => `${(bp / 100).toFixed(bp % 10 ? 2 : 1).replace("-", "−")}%`;
 
 export const signed = (c: number) => money(c, { sign: true });
 

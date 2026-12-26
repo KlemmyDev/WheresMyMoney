@@ -32,15 +32,19 @@ from app.features.sheet.model import (
     at_pace,
     columns,
     covered_in,
+    keep,
     offset,
     pace,
     paced,
+    project,
     stopping,
     unchanged,
     what_if,
 )
 
 KEY = "sheet:settings"
+UNDO = "sheet:undo"  # what the last kept what-if replaced
+EXTRA = "Extra savings"
 # The plan for stopping work: usual, least, most, and what's said otherwise.
 STOP_LIMITS = {
     "until": (90, 65, 110, "The age the money lasts to should be between 65 and 110."),
@@ -215,15 +219,26 @@ class SheetService:
         """The sheet's years with something changed from next year, saving nothing: {"extra": 500000, "rows": [{"id": 3,
         "rate_bp": 700, "yearly": 100000, "planned": 90000000}]}. `planned` is an item's last figure for a year ahead."""
         extra = _whole(body.get("extra", 0), 0, MAX_AMOUNT, "The extra a year should be an amount.")
-        raw = body.get("rows") or []
-        if not isinstance(raw, list):
-            raise ValueError("The rows should be a list.")
         this_year = dates.today().year
         with self.db.reading() as conn:
             rows = self._rows(conn)
             settings = self._settings(conn)
         if not rows:
             return {"years": [], "covered": None}
+        changes = self._changes(rows, body, this_year)
+        first, last = self._span(rows, settings, this_year)
+        end = last + LOOK_AHEAD
+        rows = what_if(rows, first, end, this_year, changes, extra)
+        years = columns(rows, first, end, this_year, settings.get("born"))
+        loan = any(r.kind == "loan" and not r.over(this_year) for r in rows)
+        met = (y["year"] for y in years if y["year"] >= this_year and (y["effective_mortgage"] or 0) <= 0)
+        return {"years": [y for y in years if y["year"] <= last], "covered": next(met, None) if loan else None}
+
+    def _changes(self, rows: list[Row], body: dict[str, Any], this_year: int) -> dict[int, dict[str, int]]:
+        """A what-if's changed rows, as the model takes them."""
+        raw = body.get("rows") or []
+        if not isinstance(raw, list):
+            raise ValueError("The rows should be a list.")
         by_id = {r.id: r for r in rows}
         changes: dict[int, dict[str, int]] = {}
         for item in raw:
@@ -236,13 +251,129 @@ class SheetService:
                 if not any(y > this_year for y in row.typed):
                     raise ValueError(f"{row.name} has no figure typed for a year ahead.")
                 changes[row.id]["planned"] = self._amount(item["planned"], row.name)
-        first, last = self._span(rows, settings, this_year)
-        end = last + LOOK_AHEAD
-        rows = what_if(rows, first, end, this_year, changes, extra)
-        years = columns(rows, first, end, this_year, settings.get("born"))
-        loan = any(r.kind == "loan" and not r.over(this_year) for r in rows)
-        met = (y["year"] for y in years if y["year"] >= this_year and (y["effective_mortgage"] or 0) <= 0)
-        return {"years": [y for y in years if y["year"] <= last], "covered": next(met, None) if loan else None}
+        return changes
+
+    def keep(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Keep a what-if (as in `try_out`): {"as": "sheet"} puts its changes on the sheet, and {"as": "goals"} makes
+        where it lands the goals for net worth and everything it moves, for every year ahead. The extra goes into the
+        bank item `into`; null puts it in one of its own. Either can be undone. With "look" nothing's saved: it answers
+        with what the goals would be for, and how many are there already."""
+        how = body.get("as")
+        if how not in ("sheet", "goals"):
+            raise ValueError("Keep it on the sheet or as goals.")
+        look = bool(body.get("look"))
+        if look and how == "sheet":
+            raise ValueError("Try it out to see it on the sheet.")
+        extra = _whole(body.get("extra", 0), 0, MAX_AMOUNT, "The extra a year should be an amount.")
+        this_year = dates.today().year
+        with self.db.writing() as conn:
+            rows = self._rows(conn)
+            changes = self._changes(rows, body, this_year)
+            if not rows or not (changes or extra):
+                raise ValueError("There's nothing changed to keep.")
+            first, last = self._span(rows, self._settings(conn), this_year)
+            into = body.get("into")
+            was = rows
+            if extra and into is None:
+                # An item of its own, for a sheet with no bank account that would do.
+                was = [*rows, Row(0, EXTRA, "bank", offsets=OFFSETTING, typed={this_year: 0})]
+                into = 0
+            elif extra and not any(r.id == into and r.kind == "bank" and not r.ended for r in rows):
+                raise LookupError("That account isn't on the sheet any more.")
+            kept = keep(was, first, last, this_year, changes, extra, into)
+            if how == "goals":
+                looked = self._keep_goals(conn, was, kept, first, last, this_year, look)
+                if look:
+                    return looked
+            else:
+                self._keep_rows(conn, rows, kept, this_year)
+        return self.sheet()
+
+    def _keep_rows(self, conn: sqlite3.Connection, rows: list[Row], kept: list[Row], this_year: int) -> None:
+        undo: dict[str, Any] = {"rows": [], "values": []}
+        before = {r.id: r for r in rows}
+        for r in kept:
+            old = before.get(r.id)
+            if old is None:
+                self._fresh_name(rows, EXTRA)
+                if len(rows) >= MAX_ROWS:
+                    raise ValueError(f"A sheet can have up to {MAX_ROWS} items.")
+                self._insert(
+                    conn, r.name, r.kind, r.rate_bp, r.yearly, r.yearly_from, r.offsets, dict(sorted(r.typed.items()))
+                )
+                undo["added"] = conn.execute("SELECT MAX(id) FROM sheet_rows").fetchone()[0]
+                continue
+            if (r.rate_bp, r.yearly) != (old.rate_bp, old.yearly):
+                undo["rows"].append([old.rate_bp, old.yearly, r.id])
+                conn.execute("UPDATE sheet_rows SET rate_bp = ?, yearly = ? WHERE id = ?", (r.rate_bp, r.yearly, r.id))
+            started = min(old.typed, default=this_year)
+            for y, v in r.typed.items():
+                if y < started or old.typed.get(y) == v:
+                    continue
+                undo["values"].append([r.id, y, old.typed.get(y)])
+                conn.execute(
+                    "INSERT OR REPLACE INTO sheet_values (row_id, year, amount) VALUES (?, ?, ?)", (r.id, y, v)
+                )
+        self._save_undo(conn, undo)
+
+    def _keep_goals(
+        self,
+        conn: sqlite3.Connection,
+        was: list[Row],
+        kept: list[Row],
+        first: int,
+        last: int,
+        this_year: int,
+        look: bool,
+    ) -> dict[str, Any]:
+        """Goals from a kept what-if, to the dollar: net worth's, and each item's that it moves."""
+        before, after = project(was, first, last), project(kept, first, last)
+        ahead = range(this_year + 1, last + 1)
+        moved = [r for r in kept if r.id and not r.over(last) and before[r.id] != after[r.id]]
+        net = {y: sum((-1 if r.owed else 1) * after[r.id][y - first] for r in kept) for y in ahead}
+        goals = [(NET_WORTH, y, v) for y, v in net.items()]
+        goals += [(r.id, y, after[r.id][y - first]) for r in moved for y in ahead]
+        there = {
+            (r, y): v
+            for r, y, v in conn.execute("SELECT row_id, year, amount FROM sheet_goals")
+            if any((r, y) == (g[0], g[1]) for g in goals)
+        }
+        if look:
+            return {"items": [r.name for r in moved], "first": this_year + 1, "last": last, "replaces": len(there)}
+        conn.executemany(
+            "INSERT OR REPLACE INTO sheet_goals (row_id, year, amount) VALUES (?, ?, ?)",
+            [(i, y, round(v / 100) * 100) for i, y, v in goals],
+        )
+        self._save_undo(conn, {"goals": [[i, y, there.get((i, y))] for i, y, _ in goals]})
+        return {}
+
+    @staticmethod
+    def _save_undo(conn: sqlite3.Connection, undo: dict[str, Any]) -> None:
+        conn.execute("INSERT OR REPLACE INTO kv (key, value) VALUES (?, ?)", (UNDO, json.dumps(undo)))
+
+    def undo_keep(self) -> dict[str, Any]:
+        """Put back what the last kept what-if changed, and only that."""
+        with self.db.writing() as conn:
+            saved = conn.execute("SELECT value FROM kv WHERE key = ?", (UNDO,)).fetchone()
+            if saved is None:
+                raise LookupError("There's nothing to undo.")
+            undo = json.loads(saved[0])
+            conn.executemany("UPDATE sheet_rows SET rate_bp = ?, yearly = ? WHERE id = ?", undo.get("rows", []))
+            for table, key in (("sheet_values", "values"), ("sheet_goals", "goals")):
+                for row_id, year, amount in undo.get(key, []):
+                    if amount is None:
+                        conn.execute(f"DELETE FROM {table} WHERE row_id = ? AND year = ?", (row_id, year))
+                    else:
+                        conn.execute(
+                            f"INSERT OR REPLACE INTO {table} (row_id, year, amount) VALUES (?, ?, ?)",
+                            (row_id, year, amount),
+                        )
+            if added := undo.get("added"):
+                for table, key in (("sheet_values", "row_id"), ("sheet_moves", "row_id"), ("sheet_goals", "row_id")):
+                    conn.execute(f"DELETE FROM {table} WHERE {key} = ?", (added,))
+                conn.execute("DELETE FROM sheet_rows WHERE id = ?", (added,))
+            conn.execute("DELETE FROM kv WHERE key = ?", (UNDO,))
+        return self.sheet()
 
     def stop(self, year: int | None = None, **tried: int | None) -> dict[str, Any]:
         """When we could stop work, from the sheet, with the saved plan or a what-if of it (nothing's saved). `needs` is

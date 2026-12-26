@@ -166,6 +166,34 @@ def what_if(
     return out
 
 
+def keep(
+    rows: list[Row],
+    first: int,
+    last: int,
+    this_year: int,
+    changes: dict[int, dict[str, int]],
+    extra: int = 0,
+    into: int | None = None,
+) -> list[Row]:
+    """The rows as they'd be with a what-if kept: the same years `what_if` shows, with the extra put into a bank row
+    (`into`) instead of one of its own. Its planned balances go up by what would have been put away by then, and years
+    that are worked out have it added to the row's yearly amount."""
+    out = what_if(rows, first, last, this_year, changes)
+    if not extra:
+        return out
+    n = next(k for k, r in enumerate(out) if r.id == into)
+    row = out[n]
+    was = project([row], first, last)[row.id]
+    typed = {y: v + extra * max(y - this_year, 0) for y, v in row.typed.items()}
+    if any(y not in row.typed for y in range(this_year + 1, last + 1)):
+        # What's already added can start later than the extra does; the years before then are written in.
+        for y in range(this_year + 1, min(row.yearly_from or 0, last + 1)):
+            typed.setdefault(y, was[y - first] + extra * (y - this_year))
+        row = replace(row, yearly=row.yearly + extra)
+    out[n] = replace(row, typed=typed)
+    return out
+
+
 def offset(
     rows: list[Row],
     first: int,

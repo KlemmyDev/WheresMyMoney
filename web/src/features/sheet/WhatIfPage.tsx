@@ -1,6 +1,7 @@
 /**
  * What if: a slider for each thing the years ahead are worked out from, and net worth moving across every one of them.
- * It starts from the sheet's own figures, shown as a dashed line once something's moved, and saves nothing.
+ * It starts from the sheet's own figures, shown as a dashed line once something's moved, and saves nothing until it's
+ * kept: on the sheet, or as goals.
  */
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -16,6 +17,7 @@ import {
   LOOK,
   OWED_COLOUR,
   OWNED,
+  percent,
   sheetQuery,
   signed,
   tryQuery,
@@ -25,6 +27,7 @@ import {
   type Sheet,
   type SheetRow,
 } from "~/features/sheet/api";
+import { KeepPanel, Kept, type KeptAs } from "~/features/sheet/KeepPanel";
 import { Slider, reach } from "~/features/sheet/Slider";
 import { YearChart } from "~/features/sheet/YearChart";
 
@@ -64,7 +67,6 @@ const RATES: Record<Kind, [number, number, number]> = {
   debt: [0, 2500, 10],
 };
 const DOLLARS_500 = 50_000;
-const percent = (bp: number) => `${(bp / 100).toFixed(bp % 10 ? 2 : 1).replace("-", "−")}%`;
 
 /** What can be moved on an item: only what changes a year ahead. */
 function levers(sheet: Sheet, r: SheetRow) {
@@ -86,6 +88,8 @@ function Filled({ sheet }: { sheet: Sheet }) {
   const [hover, setHover] = useState<number | null>(null);
   const [extra, setExtra] = useState(0);
   const [moved, setMoved] = useState<Record<number, RowTry>>({});
+  const [keeping, setKeeping] = useState(false);
+  const [kept, setKept] = useState<KeptAs | null>(null);
   const change = {
     extra,
     rows: Object.entries(moved)
@@ -132,6 +136,7 @@ function Filled({ sheet }: { sheet: Sheet }) {
   return (
     <>
       <PageHead over="From the balance sheet" title="What if" />
+      {kept && <Kept as={kept} onUndone={() => setKept(null)} />}
       <Card lit aria-label="Net worth">
         <div className="flex flex-wrap items-end gap-x-12 gap-y-3" aria-live="polite" aria-atomic="true">
           <div>
@@ -194,7 +199,21 @@ function Filled({ sheet }: { sheet: Sheet }) {
         </div>
       </Card>
 
-      <div className="grid gap-4 md:grid-cols-2 min-[1200px]:grid-cols-3">
+      {keeping && (
+        <KeepPanel
+          sheet={sheet}
+          change={change}
+          onClose={() => setKeeping(false)}
+          onKept={(as) => {
+            setKeeping(false);
+            setKept(as);
+            reset();
+            window.scrollTo({ top: 0 });
+          }}
+        />
+      )}
+
+      <div className={cn("grid gap-4 md:grid-cols-2 min-[1200px]:grid-cols-3", keeping && !phone && "hidden")}>
         <Group g={I.accounts} tone="" title="Savings">
           <Slider
             label="Extra a year"
@@ -254,12 +273,11 @@ function Filled({ sheet }: { sheet: Sheet }) {
         })}
       </div>
       <p className="m-0 text-[13px] text-ink-3">
-        Changes start next year, and nothing here is saved. To keep one, use What we assume on the balance sheet.
-        General information, not advice.
+        Changes start next year, and nothing is saved until you keep it. General information, not advice.
       </p>
 
       {/* Stays in view while the sliders further down are moved. */}
-      {trying && (
+      {trying && !keeping && (
         <div className="reveal sticky bottom-[max(env(safe-area-inset-bottom),14px)] z-20 mx-auto flex w-full max-w-[520px] items-center justify-between gap-4 rounded-[20px] border border-line-2 bg-tile py-2 pr-2 pl-4 shadow-[var(--shadow-float)]">
           <div>
             <div className="text-[13px] text-ink-3">
@@ -269,7 +287,19 @@ function Filled({ sheet }: { sheet: Sheet }) {
               {diff ? signed(diff) : "Same as the sheet"}
             </div>
           </div>
-          <Button onClick={reset}>Put back</Button>
+          <div className="flex gap-2">
+            <Button onClick={reset}>Put back</Button>
+            <Button
+              primary
+              onClick={() => {
+                setKept(null);
+                setKeeping(true);
+                if (!phone) window.scrollTo({ top: 0 });
+              }}
+            >
+              Keep it
+            </Button>
+          </div>
         </div>
       )}
       {tried.isError && trying && <ErrorText>{errorMessage(tried.error)}</ErrorText>}

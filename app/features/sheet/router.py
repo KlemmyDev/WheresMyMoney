@@ -59,6 +59,18 @@ async def try_out(svc: ServicesDep, body: JsonBody):
     return await run(svc.sheet.try_out, body)
 
 
+@router.post("/keep")
+async def keep(svc: ServicesDep, body: JsonBody):
+    """Keep a what-if, on the sheet or as goals: {"as": "sheet", "into": 2, "extra": 500000, "rows": [...]}."""
+    return await run(svc.sheet.keep, body)
+
+
+@router.post("/keep/undo")
+async def undo_keep(svc: ServicesDep):
+    """Put back what the last kept what-if changed."""
+    return await run(svc.sheet.undo_keep)
+
+
 @router.post("/rows")
 async def add_row(svc: ServicesDep, body: JsonBody):
     """Add something owned or owed: {"name": "Car", "kind": "other", "amount": 2700000}."""
