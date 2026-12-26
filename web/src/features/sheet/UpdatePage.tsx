@@ -105,7 +105,10 @@ function YearForm({ sheet, year }: { sheet: Sheet; year: number }) {
   });
   const bad = fields.find((f) => f.bad);
   const changed = fields.filter((f) => f.changed && !f.bad);
-  const sending = planned ? fields.filter((f) => !f.blank && !f.bad) : changed;
+  // Today's balances are kept each time they're saved, so this year can be saved with nothing changed: standing still
+  // is part of the pace too.
+  const today = year === sheet.this_year;
+  const sending = planned || today ? fields.filter((f) => !f.bad && (!f.blank || f.changed)) : changed;
   const cleared = changed.some((f) => f.blank);
   const sum = (test: (r: SheetRow) => boolean) => fields.reduce((t, f) => t + (test(f.r) ? f.value : 0), 0);
   const net = sum((r) => !r.owed) - sum((r) => r.owed);
@@ -252,13 +255,16 @@ function YearForm({ sheet, year }: { sheet: Sheet; year: number }) {
                 ? "A figure here is a plan for that year. Leave a row blank to have it worked out."
                 : planned
                   ? `These are still the plans for ${year}. Type what each one really was, then save.`
-                  : "Saving works out every year ahead again."}
+                  : today
+                    ? "Save each fortnight, even if little has moved. It keeps today's balances, so Goals can see your pace."
+                    : "Saving works out every year ahead again."}
         </div>
         {save.isError && <ErrorText>{errorMessage(save.error)}</ErrorText>}
         <div
           className={cn(
             "flex gap-2",
-            (sending.length > 0 || bad) && "sticky bottom-[max(env(safe-area-inset-bottom),16px)] z-10 sm:static",
+            (changed.length > 0 || planned || bad) &&
+              "sticky bottom-[max(env(safe-area-inset-bottom),16px)] z-10 sm:static",
           )}
         >
           <Link

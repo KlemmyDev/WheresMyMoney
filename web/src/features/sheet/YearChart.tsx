@@ -33,7 +33,7 @@ export function YearChart({
   down?: Series[];
   line?: number[];
   /** A dashed line to compare with. */
-  faint?: number[];
+  faint?: (number | null)[];
   /** A mark across a year's bar: where it should be. */
   marks?: (number | null)[];
   /** How far past its goal each year is; less than nothing is behind, and null has no goal. */
@@ -54,8 +54,9 @@ export function YearChart({
   const bar = step * (compact ? 0.8 : 0.72);
   const sum = (s: Series[], i: number) => s.reduce((t, r) => t + Math.max(r.values[i], 0), 0);
   const all = years.map((_, i) => i);
+  const compared = (faint ?? []).flatMap((v, i) => (v == null ? [] : [{ v, i }]));
   const marked = (marks ?? []).filter((v) => v != null);
-  const hi = Math.max(1, ...all.map((i) => sum(up, i)), ...(line ?? []), ...(faint ?? []), ...marked) * 1.04;
+  const hi = Math.max(1, ...all.map((i) => sum(up, i)), ...(line ?? []), ...compared.map((c) => c.v), ...marked) * 1.04;
   const lo = Math.max(0, ...all.map((i) => sum(down, i)), ...[...(line ?? []), ...marked].map((v) => -v)) * 1.06;
   const y = (v: number) => 8 + ((hi - v) / (hi + lo)) * (H - foot - 8);
   const cx = (i: number) => i * step + step / 2;
@@ -198,9 +199,9 @@ export function YearChart({
             strokeDasharray="3 5"
           />
         )}
-        {faint && (
+        {compared.length > 0 && (
           <path
-            d={faint.map((v, i) => `${i ? "L" : "M"}${cx(i).toFixed(1)} ${y(v).toFixed(1)}`).join("")}
+            d={compared.map(({ v, i }, n) => `${n ? "L" : "M"}${cx(i).toFixed(1)} ${y(v).toFixed(1)}`).join("")}
             className="pointer-events-none"
             fill="none"
             stroke="var(--color-ink)"

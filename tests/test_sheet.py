@@ -65,7 +65,7 @@ def row_id(sheet: dict[str, Any], name: str) -> int:
 
 def test_no_sheet_yet(client: TestClient) -> None:
     empty: dict[str, Any] = {"this_year": 2026, "rows": [], "years": [], "goals": {}, "checked": [], "removed": []}
-    empty["can_start"] = False
+    empty |= {"can_start": False, "pace": {"years": {}, "items": {}}}
     assert ok(client.get("/api/sheet")) == empty
     assert client.post("/api/sheet/start").status_code == 422
 
@@ -337,3 +337,53 @@ def test_goals_are_guided_by_where_things_land_anyway(client: TestClient) -> Non
     assert guide(0) == {str(y["year"]): y["net"] for y in s["years"] if y["year"] >= 2026}
     assert client.post("/api/sheet/goals/guide", json={"id": 999}).status_code == 404
     assert ok(client.get("/api/sheet")) == s
+
+
+def test_the_pace_money_is_really_moving_at(client: TestClient) -> None:
+    dates.set_today(dt.date(2026, 11, 1))
+    s = ok(client.post("/api/sheet", json=a_sheet()))
+    offset_, loan, super_ = str(row_id(s, "Offset")), str(row_id(s, "Home loan")), str(row_id(s, "Super"))
+    # One update isn't a pace, and a house or super never has one.
+    assert s["pace"]["years"] == {} and str(row_id(s, "Home")) not in s["pace"]["items"]
+    assert s["pace"]["items"][offset_] == {
+        "fortnight": None,
+        "points": [{"date": "2026-11-01", "amount": dollars(45000)}],
+    }
+
+    def update(day: dt.date, **values: float) -> dict[str, Any]:
+        dates.set_today(day)
+        ids = {"offset": offset_, "loan": loan}
+        body = {"values": {ids[k]: dollars(v) for k, v in values.items()}}
+        return dict(ok(client.put("/api/sheet/years/2026", json=body)))
+
+    # $1,000 a fortnight, twice: three updates over four weeks.
+    assert update(dt.date(2026, 11, 15), offset=46000)["pace"]["years"] == {}
+    s = update(dt.date(2026, 11, 29), offset=47000)
+    items, years = s["pace"]["items"], s["pace"]["years"]
+    assert items[offset_]["fortnight"] == dollars(1000)
+    # The loan was saved with it and hasn't moved, which is a pace too.
+    assert len(items[loan]["points"]) == 3 and items[loan]["fortnight"] == 0
+    # 32 days to the end of the year, then 365 more, whatever the sheet had planned for 2028.
+    assert years["2026"][offset_] == round(4700000 + 100000 / 14 * 32)
+    assert years["2027"][offset_] == round(4700000 + 100000 / 14 * 397)
+    assert years["2028"][offset_] == round(4700000 + 100000 / 14 * 763)
+    # Super keeps the sheet's growth, and the sheet's own years don't change.
+    assert years["2027"][super_] == dollars(121000)
+    assert figures(s, "Offset")[2028] == 60000
+    at = years["2027"]
+    assert at["0"] == sum(-at[str(r["id"])] if r["owed"] else at[str(r["id"])] for r in s["rows"])
+
+    # A loan coming down $1,400 in 28 days: about $18,250 a year, on top of its interest.
+    s = update(dt.date(2026, 12, 27), loan=298600)
+    paid = s["pace"]["items"][loan]["fortnight"]
+    assert paid == round(-140000 / 56 * 14)
+    assert s["pace"]["years"]["2027"][loan] < s["pace"]["years"]["2026"][loan] < dollars(298600)
+
+    # An older balance counts, and can be forgotten. The sheet's figure stays.
+    body = {"id": int(offset_), "date": "2026-10-04", "amount": dollars(40000)}
+    s = ok(client.post("/api/sheet/moves", json=body))
+    assert s["pace"]["items"][offset_]["points"][0]["date"] == "2026-10-04" and figures(s, "Offset")[2026] == 47000
+    s = ok(client.post("/api/sheet/moves", json=body | {"amount": None}))
+    assert s["pace"]["items"][offset_]["points"][0]["date"] == "2026-11-01"
+    for bad, status in (({"date": "2026-12-27"}, 422), ({"date": "soon"}, 422), ({"id": 999}, 404)):
+        assert client.post("/api/sheet/moves", json=body | bad).status_code == status

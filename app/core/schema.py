@@ -483,6 +483,19 @@ def _sheet_goals(conn: sqlite3.Connection) -> None:
     conn.execute("INSERT OR IGNORE INTO sheet_checked SELECT DISTINCT year FROM sheet_values WHERE year <= 2026")
 
 
+def _sheet_moves(conn: sqlite3.Connection) -> None:
+    """sheet_moves: what a sheet row was on a day, kept each time this year's balances are saved, to see how fast it's
+    really moving. It starts with this year's figures as they stand."""
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS sheet_moves (row_id INTEGER NOT NULL, date TEXT NOT NULL, amount INTEGER NOT NULL,"
+        " PRIMARY KEY (row_id, date)) WITHOUT ROWID"
+    )
+    conn.execute(
+        "INSERT OR IGNORE INTO sheet_moves SELECT v.row_id, date('now', 'localtime'), v.amount FROM sheet_values v"
+        " JOIN sheet_checked c ON c.year = v.year WHERE v.year = CAST(strftime('%Y', 'now', 'localtime') AS INTEGER)"
+    )
+
+
 MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [
     _baseline,
     _money,
@@ -518,4 +531,5 @@ MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [
     _balance_sheet,
     _sheet_items,
     _sheet_goals,
+    _sheet_moves,
 ]
