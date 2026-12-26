@@ -448,6 +448,21 @@ def _asset_pages(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX IF NOT EXISTS asset_owed_by_asset ON asset_owed (asset_id, date)")
 
 
+def _balance_sheet(conn: sqlite3.Connection) -> None:
+    """The yearly balance sheet. sheet_rows: each thing owned or owed, with how it goes in the years ahead: `rate_bp`
+    growth or interest a year, `yearly` cents added or repaid (from `yearly_from`, or always), and `offsets` (0 not
+    against the home loan, 1 counted, 2 the offset account). sheet_values: a figure typed for a row and a year."""
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS sheet_rows (id INTEGER PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL,"
+        " rate_bp INTEGER NOT NULL DEFAULT 0, yearly INTEGER NOT NULL DEFAULT 0, yearly_from INTEGER,"
+        " offsets INTEGER NOT NULL DEFAULT 0, sort INTEGER NOT NULL DEFAULT 0)"
+    )
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS sheet_values (row_id INTEGER NOT NULL, year INTEGER NOT NULL,"
+        " amount INTEGER NOT NULL, PRIMARY KEY (row_id, year)) WITHOUT ROWID"
+    )
+
+
 MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [
     _baseline,
     _money,
@@ -480,4 +495,5 @@ MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [
     _what_you_earn,
     _fire_scenarios,
     _asset_pages,
+    _balance_sheet,
 ]

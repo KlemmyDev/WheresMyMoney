@@ -58,6 +58,7 @@ export const SECTIONS: readonly Section[] = [
     label: "Future",
     g: I.invest,
     pages: [
+      { to: "/balance-sheet", label: "Balance sheet", sub: "Every year, side by side", g: I.networth, tone: "" },
       { to: "/investments", label: "Investments", sub: "Shares and funds", g: I.invest, tone: "invest" },
       { to: "/retirement", label: "Retirement", sub: "When we could stop work", g: I.retire, tone: "savings" },
       {
