@@ -1,9 +1,11 @@
 /**
  * The sheet as a picture: a column a year, what's owned stacked above the line and what's owed below it, with an
  * optional line across them (net worth). Years ahead are hatched. Hover reads a year out; a click or the arrow keys
- * choose one.
+ * choose one. Goals can have a strip of their own under the years: how far ahead of each it is, or behind, on its own
+ * scale, since a gap that matters can be a sliver of the whole.
  */
 import { useId, type KeyboardEvent } from "react";
+import { short } from "~/features/sheet/api";
 
 export type Series = { key: string; colour: string; values: number[] };
 
@@ -15,6 +17,7 @@ export function YearChart({
   line,
   faint,
   marks,
+  gaps,
   at,
   onHover,
   onPick,
@@ -33,6 +36,8 @@ export function YearChart({
   faint?: number[];
   /** A mark across a year's bar: where it should be. */
   marks?: (number | null)[];
+  /** How far past its goal each year is; less than nothing is behind, and null has no goal. */
+  gaps?: (number | null)[];
   at: number;
   onHover: (i: number | null) => void;
   onPick: (i: number) => void;
@@ -56,7 +61,20 @@ export function YearChart({
   const cx = (i: number) => i * step + step / 2;
   // On a narrow chart with many years, every other label.
   const every = Math.ceil(n / (compact ? 13 : W / 48));
-  const series = [...up, ...down];
+  const series = [
+    ...up,
+    ...down,
+    ...(gaps
+      ? [
+          { key: "good", colour: "var(--color-good)" },
+          { key: "bad", colour: "var(--color-bad)" },
+        ]
+      : []),
+  ];
+  const strip = gaps ? (compact ? 58 : 92) : 0;
+  const goalLine = H + strip / 2;
+  const widest = Math.max(1, ...(gaps ?? []).map((g) => Math.abs(g ?? 0)));
+  const reach = strip / 2 - (compact ? 14 : 20);
   const fill = (s: Series, i: number) => (ahead[i] ? `url(#${id}-${s.key})` : s.colour);
   const stack = (s: Series[], i: number, sign: 1 | -1) =>
     s.map((r, k) => {
@@ -67,6 +85,41 @@ export function YearChart({
       const height = Math.max(Math.abs(y(from + v) - y(from)) - 1, 0.8);
       return <rect key={r.key} x={cx(i) - bar / 2} y={top} width={bar} height={height} rx={3} fill={fill(r, i)} />;
     });
+  const gapBar = (by: number | null, i: number) => {
+    if (by == null) return null;
+    const tall = by ? Math.max((Math.abs(by) / widest) * reach, 2) : 0;
+    const good = by >= 0;
+    // On a phone there's only room to say the chosen one.
+    const said = !compact || i === at;
+    return (
+      <>
+        {by ? (
+          <rect
+            x={cx(i) - bar / 2}
+            y={good ? goalLine - tall : goalLine}
+            width={bar}
+            height={tall}
+            rx={2}
+            fill={ahead[i] ? `url(#${id}-${good ? "good" : "bad"})` : good ? "var(--color-good)" : "var(--color-bad)"}
+          />
+        ) : (
+          <circle cx={cx(i)} cy={goalLine} r={compact ? 3 : 4} fill="var(--color-good)" />
+        )}
+        {said && (
+          <text
+            x={Math.min(Math.max(cx(i), 20), W - 20)}
+            y={good ? goalLine - tall - 6 : goalLine + tall + (compact ? 12 : 15)}
+            textAnchor="middle"
+            fontSize={compact ? 11 : 12.5}
+            fontWeight={i === at ? 600 : 400}
+            fill={good ? "var(--color-good)" : "var(--color-bad)"}
+          >
+            {by ? `${by > 0 ? "+" : ""}${short(by)}` : "On it"}
+          </text>
+        )}
+      </>
+    );
+  };
   const onKey = (e: KeyboardEvent) => {
     const to = { ArrowLeft: at - 1, ArrowRight: at + 1, Home: 0, End: n - 1 }[e.key];
     if (to == null) return;
@@ -86,7 +139,7 @@ export function YearChart({
       onPointerLeave={() => onHover(null)}
       className="rounded-xl outline-offset-4"
     >
-      <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" aria-hidden>
+      <svg viewBox={`0 0 ${W} ${H + strip}`} className="block h-auto w-full" aria-hidden>
         <defs>
           {series.map((s) => (
             <pattern
@@ -113,7 +166,7 @@ export function YearChart({
               x={i * step}
               y={0}
               width={step}
-              height={H}
+              height={H + strip}
               rx={compact ? 7 : 10}
               fill={i === at ? "color-mix(in srgb, var(--color-accent-fill) 18%, transparent)" : "transparent"}
             />
@@ -130,9 +183,21 @@ export function YearChart({
                 {compact ? `’${String(years[i]).slice(2)}` : years[i]}
               </text>
             )}
+            {gaps && gapBar(gaps[i], i)}
           </g>
         ))}
         <line x1={0} x2={W} y1={y(0)} y2={y(0)} stroke="var(--color-line-2)" />
+        {gaps && (
+          <line
+            x1={0}
+            x2={W}
+            y1={goalLine}
+            y2={goalLine}
+            className="pointer-events-none"
+            stroke="var(--color-ink-3)"
+            strokeDasharray="3 5"
+          />
+        )}
         {faint && (
           <path
             d={faint.map((v, i) => `${i ? "L" : "M"}${cx(i).toFixed(1)} ${y(v).toFixed(1)}`).join("")}
