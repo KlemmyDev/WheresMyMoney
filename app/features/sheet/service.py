@@ -29,6 +29,7 @@ from app.features.sheet.model import (
     columns,
     covered_in,
     offset,
+    what_if,
 )
 
 KEY = "sheet:settings"
@@ -155,6 +156,39 @@ class SheetService:
             "against": [r.name for r in rows if not r.owed and r.offsets and not r.over(this_year)],
             "loan": {"name": one.name, "rate_bp": one.rate_bp, "yearly": one.yearly} if one else None,
         }
+
+    def try_out(self, body: dict[str, Any]) -> dict[str, Any]:
+        """The sheet's years with something changed from next year, saving nothing: {"extra": 500000, "rows": [{"id": 3,
+        "rate_bp": 700, "yearly": 100000, "planned": 90000000}]}. `planned` is an item's last figure for a year ahead."""
+        extra = _whole(body.get("extra", 0), 0, MAX_AMOUNT, "The extra a year should be an amount.")
+        raw = body.get("rows") or []
+        if not isinstance(raw, list):
+            raise ValueError("The rows should be a list.")
+        this_year = dates.today().year
+        with self.db.reading() as conn:
+            rows = self._rows(conn)
+            settings = self._settings(conn)
+        if not rows:
+            return {"years": [], "covered": None}
+        by_id = {r.id: r for r in rows}
+        changes: dict[int, dict[str, int]] = {}
+        for item in raw:
+            row = by_id.get(item["id"]) if isinstance(item, dict) and isinstance(item.get("id"), int) else None
+            if row is None:
+                raise LookupError("That item isn't on the sheet any more.")
+            rate, yearly, _ = self._rule({"rate_bp": row.rate_bp, "yearly": row.yearly, **item}, row.name)
+            changes[row.id] = {"rate_bp": rate, "yearly": yearly}
+            if "planned" in item:
+                if not any(y > this_year for y in row.typed):
+                    raise ValueError(f"{row.name} has no figure typed for a year ahead.")
+                changes[row.id]["planned"] = self._amount(item["planned"], row.name)
+        first, last = self._span(rows, settings, this_year)
+        end = last + LOOK_AHEAD
+        rows = what_if(rows, first, end, this_year, changes, extra)
+        years = columns(rows, first, end, this_year, settings.get("born"))
+        loan = any(r.kind == "loan" and not r.over(this_year) for r in rows)
+        met = (y["year"] for y in years if y["year"] >= this_year and (y["effective_mortgage"] or 0) <= 0)
+        return {"years": [y for y in years if y["year"] <= last], "covered": next(met, None) if loan else None}
 
     # -- starting one --------------------------------------------------------------------------
 

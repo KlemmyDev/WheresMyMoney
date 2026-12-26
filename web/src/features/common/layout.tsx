@@ -8,9 +8,16 @@ import { Logo, Mark } from "~/features/common/brand";
 import { Banner } from "~/features/common/ds";
 import { Chip, I, type Glyph } from "~/features/common/icons";
 
-const PAGES: readonly { to: "/" | "/offset" | "/settings"; label: string; g: Glyph; also?: string }[] = [
-  { to: "/", label: "Balance sheet", g: I.networth, also: "/update" },
-  { to: "/offset", label: "Mortgage offset", g: I.loan },
+const PAGES: readonly {
+  to: "/" | "/offset" | "/what-if" | "/settings";
+  label: string;
+  short?: string;
+  g: Glyph;
+  also?: string;
+}[] = [
+  { to: "/", label: "Balance sheet", short: "Sheet", g: I.networth, also: "/update" },
+  { to: "/offset", label: "Mortgage offset", short: "Offset", g: I.loan },
+  { to: "/what-if", label: "What if", g: I.rules },
   { to: "/settings", label: "Settings", g: I.settings },
 ];
 
@@ -87,7 +94,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               aria-current={p === page ? "page" : undefined}
               className="press flex min-h-11 flex-1 items-center justify-center rounded-xl text-[14px] font-semibold text-ink-3 no-underline aria-[current=page]:bg-teal/15 aria-[current=page]:text-teal"
             >
-              {p.label}
+              {p.short ?? p.label}
             </Link>
           ))}
         </nav>

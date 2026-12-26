@@ -129,6 +129,27 @@ def at_ratio(part: int, whole: int) -> float | None:
     return part / whole if whole > 0 else None
 
 
+def what_if(
+    rows: list[Row], first: int, last: int, this_year: int, changes: dict[int, dict[str, int]], extra: int = 0
+) -> list[Row]:
+    """The rows with some of their rules changed from next year: {row id: {"rate_bp", "yearly", "planned"}}, where
+    `planned` replaces the last figure typed for a year ahead. The years up to now stay as they are. `extra` is more
+    put into savings each year, against the loan, on top of whatever's typed."""
+    was = project(rows, first, last)
+    out = []
+    for r in rows:
+        if change := changes.get(r.id):
+            typed = {y: was[r.id][n] for n, y in enumerate(range(first, last + 1)) if y <= this_year} | r.typed
+            if "planned" in change:
+                typed[max(typed)] = change["planned"]
+            rule = {k: v for k, v in change.items() if k != "planned"}
+            r = replace(r, typed=typed, **rule)  # type: ignore[arg-type]
+        out.append(r)
+    if extra:
+        out.append(Row(0, "Extra", "bank", yearly=extra, offsets=OFFSETTING, typed={this_year: 0}))
+    return out
+
+
 def offset(
     rows: list[Row],
     first: int,
@@ -147,17 +168,8 @@ def offset(
 
     What if, from next year: `extra` more a year against the loan, or another `rate_bp` or `yearly` repayment."""
     years = range(first, last + 1)
-    was = project(rows, first, last)
-    if extra:
-        rows = [*rows, Row(0, "Extra", "bank", yearly=extra, offsets=OFFSETTING, typed={this_year: 0})]
-    trying = []
-    for r in rows:
-        if r.kind == "loan" and (rate_bp is not None or yearly is not None):
-            # The years up to now stay as they are.
-            typed = {y: was[r.id][n] for n, y in enumerate(years) if y <= this_year} | r.typed
-            rate = r.rate_bp if rate_bp is None else rate_bp
-            r = replace(r, rate_bp=rate, yearly=r.yearly if yearly is None else yearly, typed=typed)
-        trying.append(r)
+    rule = {k: v for k, v in (("rate_bp", rate_bp), ("yearly", yearly)) if v is not None}
+    trying = what_if(rows, first, last, this_year, {r.id: rule for r in rows if r.kind == "loan"}, extra)
     rates = {r.id: r.rate_bp for r in rows}
     at = project(trying, first, last)
     loans = [r for r in trying if r.kind == "loan"]

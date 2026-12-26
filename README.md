@@ -31,6 +31,8 @@ copy that survives losing the machine, copy `data/` and `.env` somewhere else no
 - **What we assume:** each item's growth or interest, and what's added or repaid a year.
 - **Mortgage offset:** when your savings cover the home loan, the interest they save each year, and what more savings,
   bigger repayments or another rate would change.
+- **What if:** a slider for each item's growth and savings, your loan's rate and repayments, and extra savings, with net
+  worth moving across every year. Nothing there is saved.
 - **Household:** everyone signs in as themselves.
 
 Earlier versions tracked accounts, bills, spending, investments and retirement. Those pages are gone; their data is
