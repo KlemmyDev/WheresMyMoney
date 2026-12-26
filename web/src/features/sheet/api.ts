@@ -97,6 +97,45 @@ export const offsetQuery = (t: OffsetTry = {}) =>
     queryFn: ({ signal }) => apiGet<Offset>("sheet/offset", t, { signal }),
   });
 
+/** What stopping work is worked out from. Rates are basis points; `spend` is a year, in today's money. */
+export type StopPlan = { spend?: number; until: number; growth_bp: number; inflation_bp: number };
+export type StopYear = {
+  year: number;
+  age: number;
+  savings: number;
+  super: number;
+  debts: number;
+  /** What the year's spending took, and what it couldn't find. */
+  drawn: number;
+  short: number;
+};
+/** Everything's in today's money. */
+export type Stop = {
+  /** What's still missing; until there's nothing, only the plan is here. */
+  needs: ("sheet" | "born" | "spend")[];
+  born: number | null;
+  plan: StopPlan;
+  saved: boolean;
+  this_year: number;
+  /** The most that could be spent a year, by the year work stops. */
+  options: { year: number; age: number; spend: number }[];
+  /** The first year that covers the spending. */
+  earliest: number | null;
+  /** The same at the pace money's really moving: null with no pace yet, false if it never does. */
+  at_pace: number | false | null;
+  /** The year stopped in for `years`. */
+  year: number | null;
+  years: StopYear[];
+  runs_out: number | null;
+  sheet_to: number;
+};
+
+export const stopQuery = (t: Partial<StopPlan> & { year?: number } = {}) =>
+  queryOptions({
+    queryKey: ["sheet-stop", t],
+    queryFn: ({ signal }) => apiGet<Stop>("sheet/stop", t, { signal }),
+  });
+
 /** One item's what-if: only what's changed. `planned` is its last figure typed for a year ahead. */
 export type RowTry = { rate_bp?: number; yearly?: number; planned?: number };
 export type SheetTry = { extra: number; rows: ({ id: number } & RowTry)[] };
@@ -126,6 +165,7 @@ export function useSheetChange(onSaved?: (s: Sheet) => void) {
       qc.removeQueries({ queryKey: ["sheet-offset"] });
       qc.removeQueries({ queryKey: ["sheet-try"] });
       qc.removeQueries({ queryKey: ["sheet-guide"] });
+      qc.removeQueries({ queryKey: ["sheet-stop"] });
       onSaved?.(s);
     },
   });

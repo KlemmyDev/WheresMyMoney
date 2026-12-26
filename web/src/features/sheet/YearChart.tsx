@@ -51,6 +51,7 @@ export function YearChart({
   const [W, H, foot] = compact ? [338, 190, 24] : [...(size ?? [1240, 340]), 30];
   const n = years.length;
   const step = W / n;
+  const wide = compact ? 26 : 40;
   const bar = step * (compact ? 0.8 : 0.72);
   const sum = (s: Series[], i: number) => s.reduce((t, r) => t + Math.max(r.values[i], 0), 0);
   const all = years.map((_, i) => i);
@@ -62,6 +63,8 @@ export function YearChart({
   const cx = (i: number) => i * step + step / 2;
   // On a narrow chart with many years, every other label.
   const every = Math.ceil(n / (compact ? 13 : W / 48));
+  // With years left out there's no gap to spare, so the chosen one's neighbours make room for it.
+  const labelled = (i: number) => i === at || (i % every === 0 && (every === 1 || Math.abs(i - at) * step > wide));
   const series = [
     ...up,
     ...down,
@@ -173,9 +176,9 @@ export function YearChart({
             />
             {stack(up, i, 1)}
             {stack(down, i, -1)}
-            {(i % every === 0 || i === at) && (
+            {labelled(i) && (
               <text
-                x={cx(i)}
+                x={Math.min(Math.max(cx(i), wide / 2), W - wide / 2)}
                 y={H - 8}
                 textAnchor="middle"
                 fontSize={compact ? 11 : 13}

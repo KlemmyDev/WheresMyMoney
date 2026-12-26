@@ -9,7 +9,7 @@ import { Banner } from "~/features/common/ds";
 import { Chip, I, type Glyph } from "~/features/common/icons";
 
 const PAGES: readonly {
-  to: "/" | "/goals" | "/offset" | "/what-if" | "/settings";
+  to: "/" | "/goals" | "/offset" | "/what-if" | "/early-retirement" | "/settings";
   label: string;
   short?: string;
   g: Glyph;
@@ -19,6 +19,7 @@ const PAGES: readonly {
   { to: "/goals", label: "Goals", g: I.goal },
   { to: "/offset", label: "Mortgage offset", short: "Offset", g: I.loan },
   { to: "/what-if", label: "What if", g: I.rules },
+  { to: "/early-retirement", label: "Early retirement", short: "Retire", g: I.retire },
   { to: "/settings", label: "Settings", g: I.settings },
 ];
 

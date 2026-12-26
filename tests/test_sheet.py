@@ -387,3 +387,71 @@ def test_the_pace_money_is_really_moving_at(client: TestClient) -> None:
     assert s["pace"]["items"][offset_]["points"][0]["date"] == "2026-11-01"
     for bad, status in (({"date": "2026-12-27"}, 422), ({"date": "soon"}, 422), ({"id": 999}, 404)):
         assert client.post("/api/sheet/moves", json=body | bad).status_code == status
+
+
+def test_when_we_could_stop_work(client: TestClient) -> None:
+    dates.set_today(dt.date(2026, 12, 1))
+    assert ok(client.get("/api/sheet/stop"))["needs"] == ["sheet", "born", "spend"]
+    # Flat money, so the sums are plain: $400,000 of shares, $600,000 of super, $100,000 owed. 50 this year.
+    sheet = {
+        "born": 1976,
+        "last_year": 2030,
+        "rows": [
+            {"name": "Shares", "kind": "shares", "yearly": dollars(50000), "values": {"2026": dollars(400000)}},
+            {"name": "Super", "kind": "super", "values": {"2026": dollars(600000)}},
+            {"name": "Home", "kind": "home", "values": {"2026": dollars(900000)}},
+            {"name": "Car", "kind": "other", "values": {"2026": dollars(30000)}},
+            {"name": "Home loan", "kind": "loan", "yearly": dollars(10000), "values": {"2026": dollars(100000)}},
+        ],
+    }
+    ok(client.post("/api/sheet", json=sheet))
+    assert ok(client.get("/api/sheet/stop"))["needs"] == ["spend"]
+    flat = {"spend": dollars(40000), "until": 80, "growth_bp": 0, "inflation_bp": 0}
+    s = ok(client.put("/api/sheet/stop", json=flat))
+    can = {o["year"]: o["spend"] for o in s["options"]}
+    # Stopping now leaves $300,000 for the nine years before super opens, and $900,000 for all thirty: the least wins.
+    assert can[2026] == dollars(30000)
+    # A year on: $450,000 less $90,000 owed. $960,000 over 29 years is less than $360,000 over eight.
+    assert can[2027] == int(dollars(960000) / 29)
+    assert s["earliest"] == next(y for y, v in can.items() if v >= dollars(40000)) == s["year"] and not s["runs_out"]
+    by_year = {y["year"]: y for y in s["years"]}
+    assert by_year[s["year"]]["debts"] > 0 and by_year[s["year"] + 1]["debts"] == 0
+    assert by_year[2056]["age"] == 80 and by_year[2056]["short"] == 0 and by_year[2056]["super"] >= 0
+
+    # Too soon: savings are gone in 2034, two years before super opens, and super still pays from 60.
+    s = ok(client.get("/api/sheet/stop", params={"year": 2026}))
+    by_year = {y["year"]: y for y in s["years"]}
+    assert s["runs_out"] == 2034 and by_year[2034]["short"] == dollars(20000)
+    assert by_year[2035]["super"] == dollars(600000) and by_year[2036]["drawn"] == dollars(40000)
+
+    # Whatever the rates, spending exactly the most lasts to the end, and a little more doesn't.
+    for rates in ({"growth_bp": 600, "inflation_bp": 250}, {"growth_bp": 200, "inflation_bp": 400}):
+        for year in (2028, 2033, 2040):
+            q = rates | {"year": year}
+            most = {o["year"]: o["spend"] for o in ok(client.get("/api/sheet/stop", params=q))["options"]}[year]
+            assert ok(client.get("/api/sheet/stop", params=q | {"spend": most}))["runs_out"] is None
+            assert ok(client.get("/api/sheet/stop", params=q | {"spend": most + dollars(100)}))["runs_out"]
+    # Trying things out saved nothing, and other settings leave the plan alone.
+    ok(client.put("/api/sheet/rules", json={"last_year": 2035}))
+    assert ok(client.get("/api/sheet/stop"))["plan"] == flat
+    for bad in ({"spend": 0}, {"until": 20}, {"growth_bp": 9000}, {"born": 3000}):
+        assert client.put("/api/sheet/stop", json=bad).status_code == 422
+    assert client.get("/api/sheet/stop", params={"year": 2020}).status_code == 422
+
+
+def test_planned_savings_carry_on_past_the_sheet(client: TestClient) -> None:
+    dates.set_today(dt.date(2026, 12, 1))
+    row = {"name": "Savings", "kind": "bank", "values": {"2026": dollars(10000), "2027": 0, "2028": dollars(30000)}}
+    ok(client.post("/api/sheet", json={"born": 1990, "last_year": 2028, "rows": [row]}))
+    q = {"spend": dollars(1), "inflation_bp": 0, "growth_bp": 0, "year": 2030}
+    years = ok(client.get("/api/sheet/stop", params=q))["years"]
+    assert [y["savings"] for y in years[:5]] == [dollars(v) for v in (10000, 0, 30000, 40000, 50000)]
+
+
+def test_a_high_growth_rate_stops_with_the_sheet(client: TestClient) -> None:
+    dates.set_today(dt.date(2026, 12, 1))
+    row = {"name": "Coins", "kind": "crypto", "rate_bp": 5000, "values": {"2026": dollars(1000)}}
+    ok(client.post("/api/sheet", json={"born": 1990, "last_year": 2028, "rows": [row]}))
+    q = {"spend": dollars(1), "inflation_bp": 0, "growth_bp": 1000, "year": 2030}
+    years = ok(client.get("/api/sheet/stop", params=q))["years"]
+    assert [y["savings"] for y in years[:5]] == [dollars(v) for v in (1000, 1500, 2250, 2475, 2722.5)]

@@ -33,6 +33,26 @@ async def offset(svc: ServicesDep, extra: int = 0, rate_bp: int | None = None, y
     return await run(svc.sheet.offset, extra, rate_bp, yearly)
 
 
+@router.get("/stop")
+async def stop(
+    svc: ServicesDep,
+    year: int | None = None,
+    spend: int | None = None,
+    until: int | None = None,
+    growth_bp: int | None = None,
+    inflation_bp: int | None = None,
+):
+    """When we could stop work, and the money year by year if we did; with a what-if: ?spend=7000000&year=2040."""
+    tried = {"spend": spend, "until": until, "growth_bp": growth_bp, "inflation_bp": inflation_bp}
+    return await run(lambda: svc.sheet.stop(year, **tried))
+
+
+@router.put("/stop")
+async def save_stop(svc: ServicesDep, body: JsonBody):
+    """Keep the plan for stopping work: {"spend": 7000000, "born": 1990}."""
+    return await run(svc.sheet.save_stop, body)
+
+
 @router.post("/try")
 async def try_out(svc: ServicesDep, body: JsonBody):
     """What if, saving nothing: {"extra": 500000, "rows": [{"id": 3, "rate_bp": 700, "yearly": 100000}]}."""
