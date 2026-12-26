@@ -256,13 +256,26 @@ def at_pace(
     """Every row (and net worth, 0) at the end of this year and each after it, if money keeps moving as it has been.
     Savings go on by the same amount. A debt goes on being repaid by what its pace says is being paid, with interest
     worked out as ever. Anything without a pace is the sheet's own. Empty when nothing has one."""
+    out = paced(rows, moves, last, this_year)
+    if out is None:
+        return {}
+    at = project(out, first, last)
+    years: dict[int, dict[int, int]] = {}
+    for y in range(this_year, last + 1):
+        values = {r.id: at[r.id][y - first] for r in out}
+        years[y] = {0: sum(-values[r.id] if r.owed else values[r.id] for r in out)} | values
+    return years
+
+
+def paced(rows: list[Row], moves: dict[int, dict[dt.date, int]], last: int, this_year: int) -> list[Row] | None:
+    """The rows with their years ahead at the pace they're moving; None when nothing has one."""
     paces = {
         r.id: p
         for r in rows
         if r.kind in PACED and not r.over(this_year) and (p := pace(moves.get(r.id, {}))) is not None
     }
     if not paces:
-        return {}
+        return None
 
     def latest(r: Row) -> int:
         points = moves.get(r.id)
@@ -284,9 +297,120 @@ def at_pace(
                 yearly = round(charged - a_day * 365)
             r = replace(r, typed=typed, yearly=yearly, yearly_from=None)
         out.append(r)
-    at = project(out, first, last)
-    years: dict[int, dict[int, int]] = {}
-    for y in range(this_year, last + 1):
-        values = {r.id: at[r.id][y - first] for r in out}
-        years[y] = {0: sum(-values[r.id] if r.owed else values[r.id] for r in out)} | values
-    return years
+    return out
+
+
+# When we could stop work. Only money that can be spent counts: a home and other things are kept, not lived on.
+SUPER_OPENS = 60
+
+
+@dataclass(frozen=True)
+class Stop:
+    """What stopping work is worked out from. Rates are basis points."""
+
+    born: int
+    spend: int  # a year, in today's money
+    until: int = 90  # the age the money has to last to
+    growth_bp: int = 500  # a year on everything, once stopped or past the sheet's last year
+    inflation_bp: int = 250
+
+
+def stopping(
+    rows: list[Row], first: int, last: int, this_year: int, plan: Stop, year: int | None = None
+) -> dict[str, Any]:
+    """The most that could be spent a year (today's money) by the year work stops, the first year that covers the
+    plan's spending, and the money year by year if it stopped at the end of `year` (or that first year).
+
+    Up to the sheet's last year everything's the sheet's own. After it nothing owned grows faster than the plan's
+    growth, so a high rate doesn't run on for decades, and a bank balance planned year by year goes on rising by what it
+    has on average. On stopping, what's owed is cleared out of the savings; a
+    year's spending comes out at its start, from savings first and from super once it opens."""
+    end = plan.born + plan.until
+    near = project(rows, first, last)
+
+    def carried(r: Row) -> Row:
+        now, then = near[r.id][this_year - first], near[r.id][-1]
+        yearly = r.yearly
+        if r.kind == "bank" and not yearly and any(y > this_year for y in r.typed):
+            yearly = max(round((then - now) / (last - this_year)), 0)
+        rate = r.rate_bp if r.owed else min(r.rate_bp, plan.growth_bp)
+        return replace(r, typed={last: then}, rate_bp=rate, yearly=yearly)
+
+    later = [carried(r) for r in rows]
+    far = project(later, last, max(end, last))
+    grow, rise = 1 + plan.growth_bp / 10000, 1 + plan.inflation_bp / 10000
+
+    def at(y: int) -> tuple[float, float, float]:
+        """Savings, super and debts at the end of a year."""
+        figures, start = (near, first) if y <= last else (far, last)
+        totals = {True: 0.0, False: 0.0}
+        super_ = 0.0
+        for r in rows:
+            v = figures[r.id][y - start]
+            if r.kind == "super":
+                super_ += v
+            elif r.owed or r.kind in LIQUID:
+                totals[r.owed] += v
+        return totals[False], super_, totals[True]
+
+    def most(y: int) -> int:
+        """The spending a year that would run everything down to nothing at the end, or the savings by the time super
+        opens if that's less."""
+        savings, super_, debts = at(y)
+        left = savings - debts
+        before = every = 0.0
+        for k in range(y + 1, end + 1):
+            cost = rise ** (k - this_year) / grow ** (k - y - 1)
+            every += cost
+            if k - plan.born < SUPER_OPENS:
+                before += cost
+        can = (left + super_) / every
+        if before:
+            can = min(can, left / before)
+        return max(int(can), 0)
+
+    options = [{"year": y, "age": y - plan.born, "spend": most(y)} for y in range(this_year, end)]
+    earliest = next((o["year"] for o in options if o["spend"] >= plan.spend), None)
+    chosen = year if year is not None else earliest
+    out: list[dict[str, Any]] = []
+    runs_out = None
+    savings = super_ = 0.0
+    for y in range(this_year, end + 1) if chosen is not None else ():
+        debts, drawn, short = 0.0, 0.0, 0.0
+        if y <= (chosen or 0):
+            savings, super_, debts = at(y)
+            shown = (savings, super_)
+            if y == chosen:
+                # Super can clear what's owed only once it's open.
+                savings -= debts
+                if savings < 0 and y - plan.born >= SUPER_OPENS:
+                    super_, savings = super_ + savings, 0.0
+        else:
+            need = plan.spend * rise ** (y - this_year)
+            if y - plan.born >= SUPER_OPENS:
+                savings, super_ = savings + min(super_, 0.0), max(super_, 0.0)
+                from_super = min(max(need - max(savings, 0.0), 0.0), super_)
+            else:
+                from_super = 0.0
+            from_savings = min(need - from_super, max(savings, 0.0))
+            drawn = from_savings + from_super
+            short = need - drawn
+            # A few cents of rounding isn't running out.
+            if short > 100 and runs_out is None:
+                runs_out = y
+            savings = (savings - from_savings) * grow if savings > 0 else savings
+            super_ = (super_ - from_super) * grow
+            shown = (max(savings, 0.0), max(super_, 0.0))
+        today = rise ** (y - this_year)
+        out.append(
+            {
+                "year": y,
+                "age": y - plan.born,
+                "savings": round(shown[0] / today),
+                "super": round(shown[1] / today),
+                "debts": round(debts / today),
+                "drawn": round(drawn / today),
+                "short": round(short / today) if short > 100 else 0,
+            }
+        )
+    return {"options": options, "earliest": earliest, "year": chosen, "years": out, "runs_out": runs_out}

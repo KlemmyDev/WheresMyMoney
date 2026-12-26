@@ -13,6 +13,7 @@ import { Route as SplatRouteImport } from './routes/$'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as AppEarlyRetirementRouteImport } from './routes/_app/early-retirement'
 import { Route as AppGoalsRouteImport } from './routes/_app/goals'
 import { Route as AppOffsetRouteImport } from './routes/_app/offset'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
@@ -36,6 +37,11 @@ const LoginRoute = LoginRouteImport.update({
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppEarlyRetirementRoute = AppEarlyRetirementRouteImport.update({
+  id: '/early-retirement',
+  path: '/early-retirement',
   getParentRoute: () => AppRoute,
 } as any)
 const AppGoalsRoute = AppGoalsRouteImport.update({
@@ -68,6 +74,7 @@ export interface FileRoutesByFullPath {
   '/$': typeof SplatRoute
   '/': typeof AppIndexRoute
   '/login': typeof LoginRoute
+  '/early-retirement': typeof AppEarlyRetirementRoute
   '/goals': typeof AppGoalsRoute
   '/offset': typeof AppOffsetRoute
   '/settings': typeof AppSettingsRoute
@@ -77,6 +84,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/$': typeof SplatRoute
   '/login': typeof LoginRoute
+  '/early-retirement': typeof AppEarlyRetirementRoute
   '/goals': typeof AppGoalsRoute
   '/offset': typeof AppOffsetRoute
   '/settings': typeof AppSettingsRoute
@@ -89,6 +97,7 @@ export interface FileRoutesById {
   '/$': typeof SplatRoute
   '/_app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
+  '/_app/early-retirement': typeof AppEarlyRetirementRoute
   '/_app/goals': typeof AppGoalsRoute
   '/_app/offset': typeof AppOffsetRoute
   '/_app/settings': typeof AppSettingsRoute
@@ -102,6 +111,7 @@ export interface FileRouteTypes {
     | '/$'
     | '/'
     | '/login'
+    | '/early-retirement'
     | '/goals'
     | '/offset'
     | '/settings'
@@ -111,6 +121,7 @@ export interface FileRouteTypes {
   to:
     | '/$'
     | '/login'
+    | '/early-retirement'
     | '/goals'
     | '/offset'
     | '/settings'
@@ -122,6 +133,7 @@ export interface FileRouteTypes {
     | '/$'
     | '/_app'
     | '/login'
+    | '/_app/early-retirement'
     | '/_app/goals'
     | '/_app/offset'
     | '/_app/settings'
@@ -166,6 +178,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/early-retirement': {
+      id: '/_app/early-retirement'
+      path: '/early-retirement'
+      fullPath: '/early-retirement'
+      preLoaderRoute: typeof AppEarlyRetirementRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/goals': {
       id: '/_app/goals'
       path: '/goals'
@@ -205,6 +224,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppRouteChildren {
+  AppEarlyRetirementRoute: typeof AppEarlyRetirementRoute
   AppGoalsRoute: typeof AppGoalsRoute
   AppOffsetRoute: typeof AppOffsetRoute
   AppSettingsRoute: typeof AppSettingsRoute
@@ -214,6 +234,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppEarlyRetirementRoute: AppEarlyRetirementRoute,
   AppGoalsRoute: AppGoalsRoute,
   AppOffsetRoute: AppOffsetRoute,
   AppSettingsRoute: AppSettingsRoute,

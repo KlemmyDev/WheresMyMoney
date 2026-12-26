@@ -28,16 +28,25 @@ from app.features.sheet.model import (
     OFFSETTING,
     PACED,
     Row,
+    Stop,
     at_pace,
     columns,
     covered_in,
     offset,
     pace,
+    paced,
+    stopping,
     unchanged,
     what_if,
 )
 
 KEY = "sheet:settings"
+# The plan for stopping work: usual, least, most, and what's said otherwise.
+STOP_LIMITS = {
+    "until": (90, 65, 110, "The age the money lasts to should be between 65 and 110."),
+    "growth_bp": (500, 0, 1500, "The growth should be between 0 and 15%."),
+    "inflation_bp": (250, 0, 1000, "Rising prices should be between 0 and 10%."),
+}
 AHEAD = 10
 MAX_ROWS = 40
 NET_WORTH = 0  # the row a net worth goal is kept under
@@ -234,6 +243,50 @@ class SheetService:
         loan = any(r.kind == "loan" and not r.over(this_year) for r in rows)
         met = (y["year"] for y in years if y["year"] >= this_year and (y["effective_mortgage"] or 0) <= 0)
         return {"years": [y for y in years if y["year"] <= last], "covered": next(met, None) if loan else None}
+
+    def stop(self, year: int | None = None, **tried: int | None) -> dict[str, Any]:
+        """When we could stop work, from the sheet, with the saved plan or a what-if of it (nothing's saved). `needs` is
+        what's missing to work it out: "sheet", "born" or "spend". `at_pace` is the first year at the pace money's
+        really moving, null until there is one; false when it never gets there."""
+        this_year = dates.today().year
+        with self.db.reading() as conn:
+            rows = self._rows(conn)
+            settings = self._settings(conn)
+            moves = self._moves(conn)
+        rows = [r for r in rows if not r.over(this_year)]
+        born = settings.get("born")
+        saved = settings.get("stop") or {}
+        plan = self._stop_plan(saved | {k: v for k, v in tried.items() if v is not None})
+        needs = [k for k, ok in (("sheet", rows), ("born", born), ("spend", plan.get("spend"))) if not ok]
+        base = {"needs": needs, "born": born, "plan": plan, "saved": bool(saved), "this_year": this_year}
+        if needs or not born:
+            return base
+        stop = Stop(born=int(born), **plan)
+        if born + stop.until <= this_year:
+            raise ValueError("The money has to last to an age still ahead.")
+        if year is not None:
+            _year(year, this_year, born + stop.until - 1)
+        first, last = self._span(rows, settings, this_year)
+        going = paced(rows, moves, last, this_year)
+        at_pace = None if going is None else stopping(going, first, last, this_year, stop)["earliest"] or False
+        return base | stopping(rows, first, last, this_year, stop, year) | {"at_pace": at_pace, "sheet_to": last}
+
+    def save_stop(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Keep the plan for stopping work: {"spend": 7000000, "until": 90, "growth_bp": 500, "inflation_bp": 250,
+        "born": 1990}, or only what's changed."""
+        with self.db.writing() as conn:
+            settings = self._checked_settings({"born": body.get("born")}, self._settings(conn))
+            changed = {k: body[k] for k in ("spend", *STOP_LIMITS) if body.get(k) is not None}
+            settings["stop"] = self._stop_plan((settings.get("stop") or {}) | changed)
+            self._save_settings(conn, settings)
+        return self.stop()
+
+    @staticmethod
+    def _stop_plan(raw: dict[str, Any]) -> dict[str, int]:
+        plan = {k: _whole(raw.get(k, usual), lo, hi, said) for k, (usual, lo, hi, said) in STOP_LIMITS.items()}
+        if raw.get("spend") is not None:
+            plan["spend"] = _whole(raw["spend"], 1, MAX_AMOUNT, "What you'd spend a year should be an amount.")
+        return plan
 
     # -- starting one --------------------------------------------------------------------------
 
