@@ -1,6 +1,7 @@
 /**
  * The balance sheet: every year side by side, as a chart over the whole table. Hovering or choosing a year moves the
- * figures; choosing a row (or a key) shows that row alone. A phone gets one year at a time instead of the table.
+ * figures; choosing a row (or a key) shows that row alone, with its goals. A phone gets one year at a time instead of
+ * the table.
  */
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -27,6 +28,7 @@ import {
   type Sheet,
   type SheetYear,
 } from "~/features/sheet/api";
+import { against, gap, tone } from "~/features/sheet/goals";
 import { ItemPanel, Removed, type ItemOpen } from "~/features/sheet/ItemPanel";
 import { YearChart, type Series } from "~/features/sheet/YearChart";
 import { YearStep } from "~/features/sheet/YearStep";
@@ -49,20 +51,42 @@ function UpdateLink() {
   );
 }
 
-/** A figure the chart can show alone: its name, its value in a year and its colour. */
-type Pick = { name: string; of: (y: SheetYear) => number; colour?: string; owed?: boolean };
+/** A figure the chart can show alone: its name, its value in a year, its colour, and whose goals it has (0: net worth). */
+type Pick = { name: string; of: (y: SheetYear) => number; colour?: string; owed?: boolean; goals?: number };
 
 function picks(sheet: Sheet): Record<string, Pick> {
   const out: Record<string, Pick> = {
-    net: { name: "Net worth", of: (y) => y.net },
+    net: { name: "Net worth", of: (y) => y.net, goals: 0 },
     assets: { name: "Everything we own", of: (y) => y.assets },
     debts: { name: "Everything we owe", of: (y) => y.debts, colour: OWED_COLOUR, owed: true },
     liquid: { name: "Liquid", of: (y) => y.liquid, colour: LOOK.bank.colour },
   };
-  for (const k of OWNED) out[k] = { name: groupName(sheet, k), of: (y) => y.groups[k], colour: LOOK[k].colour };
+  for (const k of OWNED) {
+    // A group of one is that item, so it has its goals.
+    const only = sheet.rows.filter((r) => r.kind === k);
+    out[k] = {
+      name: groupName(sheet, k),
+      of: (y) => y.groups[k],
+      colour: LOOK[k].colour,
+      goals: only.length === 1 ? only[0].id : undefined,
+    };
+  }
   for (const r of sheet.rows)
-    out[`row-${r.id}`] = { name: r.name, of: (y) => y.values[r.id], colour: LOOK[r.kind].colour, owed: r.owed };
+    out[`row-${r.id}`] = {
+      name: r.name,
+      of: (y) => y.values[r.id],
+      colour: LOOK[r.kind].colour,
+      owed: r.owed,
+      goals: r.id,
+    };
   return out;
+}
+
+/** Each year of an item (or net worth, 0) against its goals; null when it has none. */
+function goalsFor(sheet: Sheet, id: number | undefined, owed = false) {
+  if (id == null) return null;
+  const all = sheet.years.map((y) => against(sheet, { id, owed }, y));
+  return all.some((g) => g.goal != null) ? all : null;
 }
 
 function Filled({ sheet }: { sheet: Sheet }) {
@@ -94,6 +118,23 @@ function Filled({ sheet }: { sheet: Sheet }) {
   const delta = before ? value - pick.of(before) : null;
   const choose = (key: string) => setRow((r) => (r === key ? "net" : key));
 
+  const goals = goalsFor(sheet, pick.goals, pick.owed);
+  const goal = goals?.[at];
+  // Kept for a year without one, so the chart stays put while hovering.
+  const goalText = goal && (
+    <div className="text-ink-2">
+      {goal.by == null ? (
+        <span className="text-ink-3">No goal for {y.year}</span>
+      ) : (
+        <>
+          Goal <span className="num">{money(goal.goal!)}</span>
+          <span className="text-ink-3"> · </span>
+          <span className={tone(goal.by)}>{gap(goal.by)}</span>
+        </>
+      )}
+    </div>
+  );
+
   const groups = OWNED.filter((k) => years.some((c) => c.groups[k]));
   const series = (k: Kind): Series => ({ key: k, colour: LOOK[k].colour, values: years.map((c) => c.groups[k]) });
   const owed: Series = { key: "owed", colour: OWED_COLOUR, values: years.map((c) => c.debts) };
@@ -105,6 +146,7 @@ function Filled({ sheet }: { sheet: Sheet }) {
       up={alone ?? groups.map(series)}
       down={alone ? [] : [owed]}
       line={alone ? undefined : years.map(pick.of)}
+      marks={goals?.map((g) => g.goal)}
       at={at}
       onHover={setHover}
       onPick={(i) => {
@@ -112,7 +154,11 @@ function Filled({ sheet }: { sheet: Sheet }) {
         setChosen(years[i].year);
       }}
       label={`${pick.name} by year`}
-      describe={(i) => `${yearName(years[i])}: ${pick.name} ${money(pick.of(years[i]))}`}
+      describe={(i) => {
+        const g = goals?.[i];
+        const said = g?.by == null ? "" : `, goal ${money(g.goal!)}, ${gap(g.by)}`;
+        return `${yearName(years[i])}: ${pick.name} ${money(pick.of(years[i]))}${said}`;
+      }}
       compact={phone}
     />
   );
@@ -155,6 +201,7 @@ function Filled({ sheet }: { sheet: Sheet }) {
                 {money(value)}
               </div>
               <div className={cn("text-[13px]", deltaColour)}>{deltaText}</div>
+              {goalText && <div className="text-[13px]">{goalText}</div>}
             </div>
           </YearStep>
           <Card className="p-3 sm:p-3">{chart}</Card>
@@ -169,6 +216,7 @@ function Filled({ sheet }: { sheet: Sheet }) {
               </div>
               <BigNumber>{money(value)}</BigNumber>
               <div className={cn("text-[14px]", deltaColour)}>{deltaText}</div>
+              {goalText && <div className="text-[14px]">{goalText}</div>}
             </div>
             <div className="flex flex-wrap gap-1.5">
               {groups.map((k) => (
@@ -195,6 +243,12 @@ function Filled({ sheet }: { sheet: Sheet }) {
             <span>Solid: up to now</span>
             <span>Hatched: projected</span>
             {!alone && <span>Line: {pick.name.toLowerCase()}</span>}
+            {goals && (
+              <span className="inline-flex items-center gap-2">
+                <i className="h-1 w-5 flex-none rounded-full bg-ink" />
+                Goal
+              </span>
+            )}
           </div>
         </Card>
       )}
@@ -342,12 +396,16 @@ function YearList({
 
 type Line = {
   name: string;
+  /** Tells apart lines with the same name. */
+  key?: string;
   /** Chosen with this key; lines without one can't be charted. */
   pick?: string;
   /** The item it is, if it can be changed. */
   id?: number;
   colour?: string;
   strong?: boolean;
+  /** A line about the one above it. */
+  under?: boolean;
   cell: (y: SheetYear) => ReactNode;
   tone?: (y: SheetYear) => string;
 };
@@ -376,16 +434,46 @@ function Table({
 }) {
   const box = useRef<HTMLDivElement>(null);
   const figure = (v: number | null) => (v ? money(v) : "–");
+  const goalLines = (id: number, of: string, owed = false): Line[] => {
+    const all = goalsFor(sheet, id, owed);
+    if (!all) return [];
+    const by = (y: SheetYear) => all[sheet.years.indexOf(y)];
+    return [
+      {
+        name: "Goal",
+        key: `${of} goal`,
+        under: true,
+        cell: (y) => {
+          const { goal } = by(y);
+          return goal == null ? "–" : money(owed && goal ? -goal : goal);
+        },
+      },
+      {
+        name: "Ahead or behind",
+        key: `${of} gap`,
+        under: true,
+        cell: (y) => {
+          const g = by(y).by;
+          return g == null ? "–" : g ? signed(g) : "On it";
+        },
+        tone: (y) => tone(by(y).by),
+      },
+    ];
+  };
+  // Net worth's goals are always there; an item's open beneath it when it's chosen.
   const rows = (owed: boolean): Line[] =>
     sheet.rows
       .filter((r) => r.owed === owed)
-      .map((r) => ({
-        name: r.name,
-        pick: `row-${r.id}`,
-        id: r.id,
-        colour: LOOK[r.kind].colour,
-        cell: (y) => figure(owed ? -y.values[r.id] : y.values[r.id]),
-      }));
+      .flatMap((r) => [
+        {
+          name: r.name,
+          pick: `row-${r.id}`,
+          id: r.id,
+          colour: LOOK[r.kind].colour,
+          cell: (y: SheetYear) => figure(owed ? -y.values[r.id] : y.values[r.id]),
+        },
+        ...(row === `row-${r.id}` ? goalLines(r.id, r.name, owed) : []),
+      ]);
   const grew = (y: SheetYear) => (!y.growth ? "" : y.growth > 0 ? "text-good" : "text-bad");
   const crypto = groupName(sheet, "crypto");
   const aged = sheet.years.some((y) => y.age != null);
@@ -404,6 +492,7 @@ function Table({
       title: "Summary",
       lines: [
         { name: "Net worth", pick: "net", strong: true, cell: (y) => figure(y.net) },
+        ...goalLines(0, "Net worth"),
         { name: "Growth $", cell: (y) => figure(y.growth), tone: grew },
         {
           name: "Growth %",
@@ -491,9 +580,10 @@ function Table({
                 const cls = cn(
                   "flex min-h-9 w-full items-center gap-2 px-2 text-left text-[13.5px] whitespace-nowrap text-ink",
                   l.strong ? "font-semibold" : "font-normal",
+                  l.under && "pl-6 text-[13px] text-ink-3",
                 );
                 return (
-                  <tr key={l.pick ?? l.name}>
+                  <tr key={l.pick ?? l.key ?? l.name}>
                     <th
                       scope="row"
                       className={cn("sticky left-0 z-10 border-b border-line p-0", on ? "bg-raised" : "bg-tile")}

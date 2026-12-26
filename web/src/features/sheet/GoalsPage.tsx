@@ -15,30 +15,12 @@ import { I } from "~/features/common/icons";
 import { useToast } from "~/features/common/overlay";
 import { Button, ErrorText, Input, PageHead, cn } from "~/features/common/ui";
 import { LOOK, guideQuery, plain, sheetQuery, useSheetChange, type Sheet, type SheetYear } from "~/features/sheet/api";
+import { against, dollar, gap, goalOf, tone, valueOf, type Measure } from "~/features/sheet/goals";
 import { YearChart } from "~/features/sheet/YearChart";
 
-/** Something that can have goals: net worth (0) or an item. */
-type Measure = { id: number; name: string; owed: boolean; colour: string };
 const NET: Measure = { id: 0, name: "Net worth", owed: false, colour: "var(--color-accent-fill)" };
 
-const valueOf = (m: Measure, y: SheetYear) => (m.id ? (y.values[m.id] ?? 0) : y.net);
-/** To the dollar: a goal copied from the sheet doesn't need its cents. */
-const dollar = (c: number) => Math.round(c / 100) * 100;
-const goalOf = (sheet: Sheet, m: Measure, year: number): number | null => sheet.goals[m.id]?.[year] ?? null;
-
-/** One year of a measure against its goal. `by` is how far past the goal it is: less is better for a debt. */
-function against(sheet: Sheet, m: Measure, y: SheetYear) {
-  const goal = goalOf(sheet, m, y.year);
-  const value = valueOf(m, y);
-  const row = sheet.rows.find((r) => r.id === m.id);
-  const known = y.typed.includes(m.id) || !row || (!!row.ended && y.year >= row.ended);
-  const actual = y.when !== "ahead" && sheet.checked.includes(y.year) && known;
-  const by = goal == null ? null : dollar(m.owed ? goal - value : value - goal) || 0;
-  return { goal, value, actual, by };
-}
 type Result = ReturnType<typeof against>;
-
-const tone = (by: number | null) => (by == null ? "text-ink-3" : by < 0 ? "text-bad" : "text-good");
 
 /** How a year went, or is going, in a couple of words. */
 function verdict({ by, actual }: Result, when: SheetYear["when"]) {
@@ -47,7 +29,6 @@ function verdict({ by, actual }: Result, when: SheetYear["when"]) {
   if (when === "ahead") return by < 0 ? "Falls short" : "On track";
   return by < 0 ? "Not there yet" : "There";
 }
-const gap = (by: number) => (by ? `${money(Math.abs(by))} ${by > 0 ? "ahead" : "behind"}` : "Right on it");
 
 export function GoalsPage() {
   const q = useQuery(sheetQuery);
@@ -135,14 +116,16 @@ function Filled({ sheet }: { sheet: Sheet }) {
   const status = (c: SheetYear, s: Result) =>
     s.actual ? (c.when === "now" ? "So far" : "Actual") : c.when === "ahead" ? "Heading for" : "Not updated yet";
 
+  // A phone's form is a sheet over the page; anywhere else it has the page to itself.
+  const alone = editing && !phone;
   return (
     <>
       <PageHead
         over="From the balance sheet"
         title="Goals"
-        actions={<Button onClick={() => setEditing(!editing)}>{any ? "Change goals" : "Set goals"}</Button>}
+        actions={!alone && <Button onClick={() => setEditing(true)}>{any ? "Change goals" : "Set goals"}</Button>}
       />
-      {due && (
+      {due && !alone && (
         <Card className="flex-row flex-wrap items-center justify-between gap-3">
           <span className="text-[14px] text-ink-2">
             {due.year} still has its planned figures. Type the real ones to see how you went.
@@ -152,24 +135,21 @@ function Filled({ sheet }: { sheet: Sheet }) {
           </Link>
         </Card>
       )}
-      <div role="group" aria-label="Goals for" className="flex flex-wrap gap-2">
-        {measures.map((x) => (
-          <ChoiceChip
-            key={x.id}
-            pressed={x.id === m.id}
-            onClick={() => {
-              setPicked(x.id);
-              setEditing(false);
-            }}
-          >
-            <i aria-hidden className="size-2.5 flex-none rounded-[3px]" style={{ background: x.colour }} />
-            {x.name}
-          </ChoiceChip>
-        ))}
+      {!alone && (
+        <div role="group" aria-label="Goals for" className="flex flex-wrap gap-2">
+          {measures.map((x) => (
+            <ChoiceChip key={x.id} pressed={x.id === m.id} onClick={() => setPicked(x.id)}>
+              <i aria-hidden className="size-2.5 flex-none rounded-[3px]" style={{ background: x.colour }} />
+              {x.name}
+            </ChoiceChip>
+          ))}
+        </div>
+      )}
+      <div className={cn(editing ? "w-full max-w-[800px]" : "contents")}>
+        <GoalEditor key={m.id} sheet={sheet} m={m} open={editing} onClose={() => setEditing(false)} />
       </div>
-      <GoalEditor key={m.id} sheet={sheet} m={m} open={editing} onClose={() => setEditing(false)} />
 
-      {!Object.keys(sheet.goals).length && !editing ? (
+      {alone ? null : !Object.keys(sheet.goals).length ? (
         <EmptyState
           g={I.goal}
           title="Where do you want to be?"
@@ -240,7 +220,7 @@ function Filled({ sheet }: { sheet: Sheet }) {
         </Card>
       )}
 
-      {any && (
+      {any && !alone && (
         <div className="grid gap-4 md:grid-cols-2 md:items-start">
           <Card aria-label="Year by year" className="gap-0">
             <CardHead title="Year by year" />
@@ -321,6 +301,9 @@ function basis(sheet: Sheet, m: Measure): string {
   return said.length > 1 ? `${said.slice(0, -1).join(", ")} and ${said[said.length - 1]}` : said[0];
 }
 
+/** A year of the form: the year, where it lands anyway, its goal and what that takes. A phone stacks all but the goal. */
+const ROW = "grid grid-cols-[minmax(0,1fr)_150px] items-center gap-x-4 sm:grid-cols-[70px_1fr_170px_1fr]";
+
 /**
  * One measure's goals, a year at a time, from this year on. A blank year has none. Beside each is where it would land
  * anyway, carrying on from the goals before it, so a goal that asks for nothing stands out.
@@ -355,11 +338,6 @@ function GoalEditor({ sheet, m, open, onClose }: { sheet: Sheet; m: Measure; ope
   });
   const bad = fields.find((f) => f.bad);
   const changed = fields.filter((f) => !f.bad && f.value !== f.was);
-  const advice = (by: number, now: boolean) => {
-    if (by < 0) return now ? "You're already past this" : "You'd beat this without changing anything";
-    if (!by) return now ? "Where you are now" : "Where you'd land anyway";
-    return `${m.owed ? "Pay off" : "Needs"} ${money(by)} more ${now ? "this year" : "by then"}`;
-  };
   return (
     <EditPanel
       open={open}
@@ -388,64 +366,57 @@ function GoalEditor({ sheet, m, open, onClose }: { sheet: Sheet; m: Measure; ope
         })
       }
     >
-      <p className="m-0 text-[14px] text-ink-2">
-        {m.owed ? "What should still be owing" : "Where you want it"} at the end of each year. Leave a year blank for no
-        goal.
-      </p>
-      <p className="m-0 text-[14px] text-ink-2">
-        <b className="font-semibold text-ink">If nothing changes</b> counts {basis(sheet, m)}.
-        {!!m.id && " Set a tougher goal and the years after it carry on from there."}
-      </p>
-      <div className="grid gap-x-3 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="flex flex-col">
+        <div aria-hidden className={cn(ROW, "hidden border-b border-line pb-2 text-[13px] text-ink-3 sm:grid")}>
+          <span>End of</span>
+          <span className="text-right">If nothing changes</span>
+          <span className="text-right">{m.owed ? "Goal, still owing" : "Goal"}</span>
+          <span className="text-right">{m.owed ? "Extra to pay off" : "Extra needed"}</span>
+        </div>
         {fields.map((f) => {
           const id = `goal-${m.id}-${f.y.year}`;
-          const now = f.y.when === "now";
-          // The tougher goal this year carries on from, once it's moved off the sheet's own figure.
-          const after =
-            f.anyway === dollar(valueOf(m, f.y))
-              ? undefined
-              : fields.findLast((x) => x.y.year < f.y.year && (x.by ?? 0) > 0)?.y.year;
+          const { by } = f;
+          const extra = by == null ? "" : by > 0 ? money(by) : by ? "You'd beat it anyway" : "None";
+          const colour = by == null || !by ? "text-ink-3" : by > 0 ? "text-good" : "text-warn";
           return (
-            <div key={f.y.year} className="flex flex-col gap-1 text-[13px]">
-              <label htmlFor={id} className="num text-ink-2">
+            <div key={f.y.year} className={cn(ROW, "border-b border-line py-2 last:border-b-0 sm:py-1")}>
+              <label htmlFor={id} className="num font-semibold">
                 {f.y.year}
               </label>
-              <Input
-                id={id}
-                inputMode="decimal"
-                autoComplete="off"
-                value={f.shown}
-                placeholder={plain(f.anyway)}
-                aria-invalid={f.bad || undefined}
-                aria-describedby={`${id}-guide`}
-                onChange={(e) => {
-                  const v = e.target.value;
-                  setText((t) => ({ ...t, [f.y.year]: v }));
-                }}
-              />
-              <div id={`${id}-guide`}>
-                <div className="text-ink-3">
-                  {now ? "Now" : after ? `On from your ${after} goal` : "If nothing changes"}{" "}
-                  <span className="num text-ink-2">{money(f.anyway)}</span>
-                </div>
-                {f.by != null && (
-                  <div className={f.by < 0 ? "text-warn" : f.by ? "text-good" : "text-ink-3"}>{advice(f.by, now)}</div>
-                )}
-              </div>
+              <span id={`${id}-guide`} className="text-[13px] text-ink-3 sm:text-right sm:text-[14px] sm:text-ink-2">
+                <span className="sm:sr-only">If nothing changes </span>
+                <span className="num">{money(f.anyway)}</span>
+              </span>
+              <span className="col-start-2 row-span-3 row-start-1 sm:col-start-3 sm:row-span-1">
+                <Input
+                  id={id}
+                  inputMode="decimal"
+                  autoComplete="off"
+                  className="text-right"
+                  value={f.shown}
+                  placeholder="No goal"
+                  aria-invalid={f.bad || undefined}
+                  aria-describedby={`${id}-guide ${id}-extra`}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setText((t) => ({ ...t, [f.y.year]: v }));
+                  }}
+                />
+              </span>
+              <span
+                id={`${id}-extra`}
+                className={cn("min-h-5 text-[13px] sm:min-h-0 sm:text-right sm:text-[14px]", colour)}
+              >
+                {by != null && by >= 0 && <span className="sm:sr-only">Extra: </span>}
+                <span className={cn(!!by && by > 0 && "num")}>{extra}</span>
+              </span>
             </div>
           );
         })}
       </div>
-      <div>
-        <Button
-          disabled={fields.every((f) => f.shown.trim())}
-          onClick={() =>
-            setText(Object.fromEntries(fields.map((f) => [f.y.year, f.shown.trim() ? f.shown : plain(f.anyway)])))
-          }
-        >
-          Fill the blanks as if nothing changes
-        </Button>
-      </div>
+      <p className="m-0 text-[13px] text-ink-3">
+        If nothing changes: {basis(sheet, m)}.{!!m.id && " Each year carries on from the goal before it."}
+      </p>
     </EditPanel>
   );
 }
