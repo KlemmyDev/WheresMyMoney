@@ -8,6 +8,7 @@ the rest of the app's balances, but doesn't change them, and later check-ins don
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import sqlite3
 import time
@@ -25,10 +26,13 @@ from app.features.sheet.model import (
     NOT_OFFSETTING,
     OFFSET_ACCOUNT,
     OFFSETTING,
+    PACED,
     Row,
+    at_pace,
     columns,
     covered_in,
     offset,
+    pace,
     unchanged,
     what_if,
 )
@@ -106,6 +110,7 @@ class SheetService:
             ):
                 if row_id == NET_WORTH or any(r.id == row_id for r in rows):
                     goals.setdefault(str(row_id), {})[str(year)] = amount
+            moves = self._moves(conn)
             checked = [r[0] for r in conn.execute("SELECT year FROM sheet_checked ORDER BY year")]
             removed = [
                 {"id": r[0], "name": r[1], "kind": r[2]}
@@ -121,6 +126,7 @@ class SheetService:
                 "years": [],
                 "goals": {},
                 "checked": [],
+                "pace": {"years": {}, "items": {}},
                 "removed": removed,
                 "can_start": can_start,
             }
@@ -144,7 +150,27 @@ class SheetService:
             "years": columns(rows, first, last, this_year, settings.get("born")),
             "goals": goals,
             "checked": checked,
+            "pace": {
+                "years": at_pace(rows, moves, first, last, this_year),
+                "items": {r.id: self._item_pace(moves.get(r.id, {})) for r in rows if r.kind in PACED},
+            },
             "removed": removed,
+        }
+
+    @staticmethod
+    def _moves(conn: sqlite3.Connection) -> dict[int, dict[dt.date, int]]:
+        moves: dict[int, dict[dt.date, int]] = {}
+        for row_id, day, amount in conn.execute("SELECT row_id, date, amount FROM sheet_moves ORDER BY row_id, date"):
+            moves.setdefault(row_id, {})[dt.date.fromisoformat(day)] = amount
+        return moves
+
+    @staticmethod
+    def _item_pace(points: dict[dt.date, int]) -> dict[str, Any]:
+        """An item's balances by day, and how much it moves a fortnight (null until there's enough to tell)."""
+        a_day = pace(points)
+        return {
+            "fortnight": None if a_day is None else round(a_day * 14),
+            "points": [{"date": d.isoformat(), "amount": v} for d, v in sorted(points.items())],
         }
 
     @staticmethod
@@ -279,12 +305,25 @@ class SheetService:
             for row in rows:
                 self._insert(conn, *row)
             self._check(conn, *(y for row in rows for y in row[-1] if y <= this_year))
+            self._keep(conn)
             self._save_settings(conn, settings)
         return self.sheet()
 
     @staticmethod
     def _check(conn: sqlite3.Connection, *years: int) -> None:
         conn.executemany("INSERT OR IGNORE INTO sheet_checked (year) VALUES (?)", [(y,) for y in years])
+
+    def _keep(self, conn: sqlite3.Connection) -> None:
+        """Keep today's balances: every typed figure for this year, moved or not, since standing still counts too."""
+        today = dates.today()
+        conn.executemany(
+            "INSERT OR REPLACE INTO sheet_moves (row_id, date, amount) VALUES (?, ?, ?)",
+            [
+                (r.id, today.isoformat(), r.typed[today.year])
+                for r in self._rows(conn)
+                if today.year in r.typed and not r.over(today.year)
+            ],
+        )
 
     @staticmethod
     def _insert(conn: sqlite3.Connection, *row: Any) -> None:
@@ -335,6 +374,11 @@ class SheetService:
             self._insert(conn, *row, typed)
             if not rows:
                 self._check(conn, *typed)
+            conn.execute(
+                "INSERT OR REPLACE INTO sheet_moves (row_id, date, amount)"
+                " SELECT id, ?, ? FROM sheet_rows WHERE removed_at IS NULL AND name = ?",
+                (dates.today().isoformat(), typed[dates.today().year], name),
+            )
         return self.sheet()
 
     @staticmethod
@@ -428,6 +472,31 @@ class SheetService:
                     )
             if year <= this_year:
                 self._check(conn, year)
+            if year == this_year:
+                self._keep(conn)
+        return self.sheet()
+
+    def save_move(self, body: dict[str, Any]) -> dict[str, Any]:
+        """What an item was on a day already gone, to see its pace sooner: {"id": 3, "date": "2026-11-28", "amount":
+        8000000}. A null amount forgets that day. The sheet's own figures don't change."""
+        today = dates.today()
+        try:
+            day = dt.date.fromisoformat(str(body.get("date")))
+        except ValueError:
+            raise ValueError("That isn't a date.") from None
+        with self.db.writing() as conn:
+            row = next((r for r in self._rows(conn) if r.id == body.get("id")), None)
+            if row is None:
+                raise LookupError("That item isn't on the sheet any more.")
+            if body.get("amount") is None:
+                conn.execute("DELETE FROM sheet_moves WHERE row_id = ? AND date = ?", (row.id, day.isoformat()))
+            else:
+                if not today - dt.timedelta(days=730) <= day < today:
+                    raise ValueError("Choose a day before today, in the last two years.")
+                conn.execute(
+                    "INSERT OR REPLACE INTO sheet_moves (row_id, date, amount) VALUES (?, ?, ?)",
+                    (row.id, day.isoformat(), self._amount(body["amount"], row.name)),
+                )
         return self.sheet()
 
     def guide(self, body: dict[str, Any]) -> dict[str, Any]:

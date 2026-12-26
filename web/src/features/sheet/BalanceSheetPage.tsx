@@ -28,7 +28,7 @@ import {
   type Sheet,
   type SheetYear,
 } from "~/features/sheet/api";
-import { against, gap, tone } from "~/features/sheet/goals";
+import { against, gap, paceOf, tone } from "~/features/sheet/goals";
 import { ItemPanel, Removed, type ItemOpen } from "~/features/sheet/ItemPanel";
 import { YearChart, type Series } from "~/features/sheet/YearChart";
 import { YearStep } from "~/features/sheet/YearStep";
@@ -129,11 +129,18 @@ function Filled({ sheet }: { sheet: Sheet }) {
         <>
           Goal <span className="num">{money(goal.goal!)}</span>
           <span className="text-ink-3"> · </span>
-          <span className={tone(goal.by)}>{gap(goal.by)}</span>
+          <span className={tone(goal.by)}>
+            {gap(goal.by)}
+            {goal.pace != null && " at your pace"}
+          </span>
         </>
       )}
     </div>
   );
+
+  // Where it's really heading, joined on from now.
+  const paces = pick.goals == null ? [] : years.map((c) => paceOf(sheet, pick.goals!, c));
+  const paced = paces.some((v) => v != null);
 
   const groups = OWNED.filter((k) => years.some((c) => c.groups[k]));
   const series = (k: Kind): Series => ({ key: k, colour: LOOK[k].colour, values: years.map((c) => c.groups[k]) });
@@ -149,6 +156,7 @@ function Filled({ sheet }: { sheet: Sheet }) {
       // Over the whole stack a mark gets lost, so there only the strip below shows the goals.
       marks={alone ? goals?.map((g) => g.goal) : undefined}
       gaps={goals?.map((g) => g.by)}
+      faint={paced ? paces.map((v, i) => (i === now - 1 ? pick.of(years[i]) : v)) : undefined}
       at={at}
       onHover={setHover}
       onPick={(i) => {
@@ -158,8 +166,9 @@ function Filled({ sheet }: { sheet: Sheet }) {
       label={`${pick.name} by year`}
       describe={(i) => {
         const g = goals?.[i];
+        const heading = paces[i] == null ? "" : `, ${money(paces[i])} at your pace`;
         const said = g?.by == null ? "" : `, goal ${money(g.goal!)}, ${gap(g.by)}`;
-        return `${yearName(years[i])}: ${pick.name} ${money(pick.of(years[i]))}${said}`;
+        return `${yearName(years[i])}: ${pick.name} ${money(pick.of(years[i]))}${heading}${said}`;
       }}
       compact={phone}
     />
@@ -245,6 +254,12 @@ function Filled({ sheet }: { sheet: Sheet }) {
             <span>Solid: up to now</span>
             <span>Hatched: projected</span>
             {!alone && <span>Line: {pick.name.toLowerCase()}</span>}
+            {paced && (
+              <span className="inline-flex items-center gap-2">
+                <i className="w-5 flex-none border-t-2 border-dashed border-ink-2" />
+                Where your pace is taking it
+              </span>
+            )}
             {goals && (
               <>
                 {alone && (
@@ -427,7 +442,7 @@ type Line = {
   cell: (y: SheetYear) => ReactNode;
   tone?: (y: SheetYear) => string;
   /** The year against its goal, which colours its cell. */
-  goal?: (y: SheetYear) => { goal: number | null; by: number | null };
+  goal?: (y: SheetYear) => { goal: number | null; pace: number | null; by: number | null };
 };
 
 const ICON =
@@ -484,6 +499,19 @@ function Table({
           return goal == null ? "–" : money(owed && goal ? -goal : goal);
         },
       },
+      ...(sheet.years.some((y) => by(y).pace != null)
+        ? [
+            {
+              name: "At your pace",
+              key: `${of} pace`,
+              under: true,
+              cell: (y: SheetYear) => {
+                const { pace } = by(y);
+                return pace == null ? "–" : money(owed && pace ? -pace : pace);
+              },
+            },
+          ]
+        : []),
       {
         name: "Ahead or behind",
         key: `${of} gap`,
@@ -653,7 +681,10 @@ function Table({
                     </th>
                     {sheet.years.map((y, i) => {
                       const g = l.goal?.(y);
-                      const said = g?.by == null ? undefined : `Goal ${money(g.goal!)}, ${gap(g.by).toLowerCase()}`;
+                      const said =
+                        g?.by == null
+                          ? undefined
+                          : `Goal ${money(g.goal!)}, ${g.pace == null ? "" : `${money(g.pace)} at your pace, `}${gap(g.by).toLowerCase()}`;
                       return (
                         <td
                           key={y.year}

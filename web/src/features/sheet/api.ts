@@ -49,6 +49,13 @@ export type Sheet = {
   goals: Record<string, Record<string, number>>;
   /** The years whose real balances have been typed. One that's come around and isn't here still holds its plan. */
   checked: number[];
+  pace: {
+    /** The end of this year and each after it, by item id ("0" is net worth), if money keeps moving as it has been.
+     * Empty until something has a pace. */
+    years: Record<string, Record<string, number>>;
+    /** Bank accounts and debts: balances by day, and the move a fortnight (null until there's enough to tell). */
+    items: Record<string, { fortnight: number | null; points: { date: string; amount: number }[] }>;
+  };
   /** Taken off every year, newest first; each can be put back. */
   removed: { id: number; name: string; kind: Kind }[];
   /** With no rows yet: whether balances from before the sheet can start it. */

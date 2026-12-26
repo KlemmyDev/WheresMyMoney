@@ -14,6 +14,7 @@ so it is from the year it `ended`.
 
 from __future__ import annotations
 
+import datetime as dt
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -227,3 +228,65 @@ def offset(
 def covered_in(years: list[dict[str, Any]], this_year: int) -> int | None:
     """The first year, from now, that ends with the loan covered (or gone)."""
     return next((y["year"] for y in years if y["year"] >= this_year and y["effective"] <= 0), None)
+
+
+# How a balance is really moving. Only money that's put away or paid off has a pace: a house, super and investments move
+# with their markets, so a few weeks of them says nothing about the years ahead, and they keep the sheet's growth.
+PACED = ("bank", *DEBTS)
+PACE_OVER = 183  # days, back from the latest
+PACE_UPDATES = 3
+PACE_DAYS = 28
+
+
+def pace(points: dict[dt.date, int]) -> float | None:
+    """Cents a day, from the balances of the last six months; None until there are enough of them, far enough apart."""
+    if not points:
+        return None
+    end = max(points)
+    recent = [d for d in points if (end - d).days <= PACE_OVER]
+    start = min(recent)
+    if len(recent) < PACE_UPDATES or (end - start).days < PACE_DAYS:
+        return None
+    return (points[end] - points[start]) / (end - start).days
+
+
+def at_pace(
+    rows: list[Row], moves: dict[int, dict[dt.date, int]], first: int, last: int, this_year: int
+) -> dict[int, dict[int, int]]:
+    """Every row (and net worth, 0) at the end of this year and each after it, if money keeps moving as it has been.
+    Savings go on by the same amount. A debt goes on being repaid by what its pace says is being paid, with interest
+    worked out as ever. Anything without a pace is the sheet's own. Empty when nothing has one."""
+    paces = {
+        r.id: p
+        for r in rows
+        if r.kind in PACED and not r.over(this_year) and (p := pace(moves.get(r.id, {}))) is not None
+    }
+    if not paces:
+        return {}
+
+    def latest(r: Row) -> int:
+        points = moves.get(r.id)
+        return points[max(points)] if points else r.typed.get(this_year, 0)
+
+    cover = sum(latest(r) for r in rows if r.offsets and not r.owed and not r.over(this_year))
+    out = []
+    for r in rows:
+        if r.id in paces:
+            since, a_day = max(moves[r.id]), paces[r.id]
+            ends = {
+                y: max(round(latest(r) + a_day * (dt.date(y, 12, 31) - since).days), 0)
+                for y in range(this_year, (this_year if r.owed else last) + 1)
+            }
+            typed = {y: v for y, v in r.typed.items() if y < this_year} | ends
+            yearly = r.yearly
+            if r.owed:
+                charged = max(latest(r) - (cover if r.kind == "loan" else 0), 0) * r.rate_bp / 10000
+                yearly = round(charged - a_day * 365)
+            r = replace(r, typed=typed, yearly=yearly, yearly_from=None)
+        out.append(r)
+    at = project(out, first, last)
+    years: dict[int, dict[int, int]] = {}
+    for y in range(this_year, last + 1):
+        values = {r.id: at[r.id][y - first] for r in out}
+        years[y] = {0: sum(-values[r.id] if r.owed else values[r.id] for r in out)} | values
+    return years
