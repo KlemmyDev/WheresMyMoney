@@ -56,6 +56,36 @@ export const sheetQuery = queryOptions({
   queryFn: ({ signal }) => apiGet<Sheet>("sheet", undefined, { signal }),
 });
 
+export type OffsetYear = {
+  year: number;
+  when: "past" | "now" | "ahead";
+  loan: number;
+  against: number;
+  effective: number;
+  /** Null for the sheet's first year. */
+  interest: number | null;
+  saved: number | null;
+  /** What came off the loan; null when the balance was typed. */
+  repaid: number | null;
+};
+export type Offset = {
+  this_year: number;
+  years: OffsetYear[];
+  /** The year the loan's covered, which can be after the last one shown. */
+  covered: number | null;
+  /** The items that offset it. */
+  against: string[];
+  loan: { name: string; rate_bp: number; yearly: number } | null;
+};
+/** A what-if, from next year: only what's changed. */
+export type OffsetTry = { extra?: number; rate_bp?: number; yearly?: number };
+
+export const offsetQuery = (t: OffsetTry = {}) =>
+  queryOptions({
+    queryKey: ["sheet-offset", t],
+    queryFn: ({ signal }) => apiGet<Offset>("sheet/offset", t, { signal }),
+  });
+
 /** Every change answers with the whole sheet, worked out again. */
 export function useSheetChange(onSaved?: (s: Sheet) => void) {
   const qc = useQueryClient();
@@ -64,6 +94,8 @@ export function useSheetChange(onSaved?: (s: Sheet) => void) {
       apiSend<Sheet>(method, path, body),
     onSuccess: (s) => {
       qc.setQueryData(sheetQuery.queryKey, s);
+      // Worked out from the sheet, so it's asked for again.
+      qc.removeQueries({ queryKey: ["sheet-offset"] });
       onSaved?.(s);
     },
   });

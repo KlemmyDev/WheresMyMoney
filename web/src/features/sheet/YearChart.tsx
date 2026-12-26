@@ -19,6 +19,7 @@ export function YearChart({
   label,
   describe,
   compact,
+  size,
 }: {
   years: number[];
   /** Whether each year is still ahead. */
@@ -32,9 +33,11 @@ export function YearChart({
   label: string;
   describe: (i: number) => string;
   compact?: boolean;
+  /** Its drawing size, for a card that isn't full width: [width, height]. */
+  size?: [number, number];
 }) {
   const id = useId();
-  const [W, H, foot] = compact ? [338, 190, 24] : [1240, 340, 30];
+  const [W, H, foot] = compact ? [338, 190, 24] : [...(size ?? [1240, 340]), 30];
   const n = years.length;
   const step = W / n;
   const bar = step * (compact ? 0.8 : 0.72);
@@ -45,7 +48,7 @@ export function YearChart({
   const y = (v: number) => 8 + ((hi - v) / (hi + lo)) * (H - foot - 8);
   const cx = (i: number) => i * step + step / 2;
   // On a narrow chart with many years, every other label.
-  const every = Math.ceil(n / (compact ? 13 : 26));
+  const every = Math.ceil(n / (compact ? 13 : W / 48));
   const series = [...up, ...down];
   const fill = (s: Series, i: number) => (ahead[i] ? `url(#${id}-${s.key})` : s.colour);
   const stack = (s: Series[], i: number, sign: 1 | -1) =>

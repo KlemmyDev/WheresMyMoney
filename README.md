@@ -29,6 +29,8 @@ copy that survives losing the machine, copy `data/` and `.env` somewhere else no
 - **Items:** add anything you own or owe. Something sold or paid off finishes from a year and keeps its past; something
   that shouldn't be there comes off every year, and can be put back.
 - **What we assume:** each item's growth or interest, and what's added or repaid a year.
+- **Mortgage offset:** when your savings cover the home loan, the interest they save each year, and what more savings,
+  bigger repayments or another rate would change.
 - **Household:** everyone signs in as themselves.
 
 Earlier versions tracked accounts, bills, spending, investments and retirement. Those pages are gone; their data is
