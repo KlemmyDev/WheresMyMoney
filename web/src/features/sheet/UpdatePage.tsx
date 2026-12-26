@@ -8,7 +8,7 @@ import { useState } from "react";
 import { errorMessage } from "~/features/common/api";
 import { Loading } from "~/features/common/brand";
 import { BigNumber, Card, CardHead } from "~/features/common/ds";
-import { editable, money, parseMoney } from "~/features/common/format";
+import { money, parseMoney } from "~/features/common/format";
 import { Chip } from "~/features/common/icons";
 import { useToast } from "~/features/common/overlay";
 import { Button, ErrorText, Input, PageHead, cn } from "~/features/common/ui";
@@ -17,20 +17,20 @@ import {
   OWED_COLOUR,
   OWNED,
   groupName,
+  plain,
   sheetQuery,
   signed,
   useSheetChange,
   type Sheet,
   type SheetRow,
 } from "~/features/sheet/api";
+import { ItemPanel } from "~/features/sheet/ItemPanel";
 import { YearStep } from "~/features/sheet/YearStep";
-
-/** 500,000, or 1,234.50 when there are cents. */
-const plain = (c: number) => editable(c).replace(/\.00$/, "");
 
 export function UpdatePage({ year }: { year?: number }) {
   const q = useQuery(sheetQuery);
   const navigate = useNavigate();
+  const [adding, setAdding] = useState(false);
   if (q.isError) return <ErrorText>{errorMessage(q.error)}</ErrorText>;
   if (!q.data) return <Loading />;
   const sheet = q.data;
@@ -40,7 +40,7 @@ export function UpdatePage({ year }: { year?: number }) {
         <PageHead over="Balance sheet" title="Update balances" />
         <Card>
           <p className="m-0 text-ink-2">
-            There's no balance sheet yet. <Link to="/balance-sheet">Start one</Link>, then update it here.
+            There's no balance sheet yet. <Link to="/">Start one</Link>, then update it here.
           </p>
         </Card>
       </>
@@ -51,11 +51,16 @@ export function UpdatePage({ year }: { year?: number }) {
   const at = year && year >= lo && year <= hi ? year : sheet.this_year;
   const go = (y: number) =>
     y >= lo && y <= hi
-      ? () => void navigate({ to: "/balance-sheet/update", search: y === sheet.this_year ? {} : { year: y } })
+      ? () => void navigate({ to: "/update", search: y === sheet.this_year ? {} : { year: y } })
       : undefined;
   return (
     <>
-      <PageHead over="Balance sheet" title="Update balances" />
+      <PageHead
+        over="Balance sheet"
+        title="Update balances"
+        actions={<Button onClick={() => setAdding(!adding)}>Add an item</Button>}
+      />
+      <ItemPanel sheet={sheet} open={adding ? "own" : null} onClose={() => setAdding(false)} />
       <Card className="py-3 sm:mx-auto sm:w-full sm:max-w-[420px] sm:py-3">
         <YearStep onBack={go(at - 1)} onNext={go(at + 1)}>
           <div aria-live="polite">
@@ -84,7 +89,8 @@ function YearForm({ sheet, year }: { sheet: Sheet; year: number }) {
   const before = sheet.years.find((y) => y.year === year - 1);
   const ahead = year > sheet.this_year;
 
-  const fields = sheet.rows.map((r) => {
+  const rows = sheet.rows.filter((r) => !r.ended || year < r.ended);
+  const fields = rows.map((r) => {
     const was = now?.values[r.id] ?? 0;
     const typed = !!now?.typed.includes(r.id);
     const shown = text[r.id] ?? (typed ? plain(was) : "");
@@ -244,9 +250,14 @@ function YearForm({ sheet, year }: { sheet: Sheet; year: number }) {
                 : "Saving works out every year ahead again."}
         </div>
         {save.isError && <ErrorText>{errorMessage(save.error)}</ErrorText>}
-        <div className={cn("flex gap-2", (changed.length > 0 || bad) && "sticky bottom-[112px] z-10 sm:static")}>
+        <div
+          className={cn(
+            "flex gap-2",
+            (changed.length > 0 || bad) && "sticky bottom-[max(env(safe-area-inset-bottom),16px)] z-10 sm:static",
+          )}
+        >
           <Link
-            to="/balance-sheet"
+            to="/"
             className="press inline-flex min-h-[46px] flex-1 items-center justify-center rounded-xl border border-line bg-tile-2 px-4 text-[14px] font-semibold text-ink no-underline"
           >
             Back to the sheet

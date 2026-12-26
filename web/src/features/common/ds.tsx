@@ -8,9 +8,8 @@
  * - Striped fill means it happened; hatched means it's likely (a forecast).
  * - Icon chips carry the role colour: offset blue, bills amber, spending pink, savings green, invest cyan.
  */
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { aboveKeyboard, useKeyboard } from "~/features/common/keyboard";
-import { useStoredFlag } from "~/features/common/theme";
 import { createPortal } from "react-dom";
 import { Chip, type Glyph, type Tone } from "~/features/common/icons";
 import { usePresence } from "~/features/common/motion";
@@ -593,96 +592,5 @@ export function Sheet({
       </div>
     </div>,
     document.body,
-  );
-}
-
-/** Shows everything instead of the essentials: the household member's own choice, on this device (Settings). */
-export const EVERYTHING = "wmm:everything";
-
-/**
- * The detail behind a card's plain sentence: charts, breakdowns, what-ifs. Closed for someone who chose the
- * essentials and open for someone who chose everything; either can open or close it here.
- */
-export function Details({
-  label = "Details",
-  children,
-  className,
-}: {
-  label?: string;
-  children: ReactNode;
-  className?: string;
-}) {
-  const [everything] = useStoredFlag(EVERYTHING);
-  const [open, setOpen] = useState<boolean | null>(null);
-  const id = useId();
-  const shown = open ?? everything;
-  return (
-    <div className={cn("flex flex-col", className)}>
-      <button
-        type="button"
-        aria-expanded={shown}
-        aria-controls={id}
-        onClick={() => setOpen(!shown)}
-        className="press inline-flex min-h-11 cursor-pointer items-center gap-1.5 self-start rounded-xl border-0 bg-transparent px-0 text-[14px] font-semibold text-teal"
-      >
-        {shown ? "Hide the detail" : label}
-        <svg
-          aria-hidden
-          viewBox="0 0 10 6"
-          className={cn("h-1.5 w-2.5 transition-transform duration-200", shown && "rotate-180")}
-        >
-          <path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.6" />
-        </svg>
-      </button>
-      {shown && (
-        <div id={id} className="mt-2 flex flex-col gap-4">
-          {children}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** What a term means, in a sentence or two, for someone new to it. */
-export const GLOSSARY = {
-  offset: [
-    "The offset",
-    "Our accounts sit against the home loan. The bank only charges interest on the part of the loan they don't cover, so every dollar in them saves interest, and the money is still ours to use whenever we need it.",
-  ],
-  checkin: [
-    "Check-ins",
-    "Every so often, someone types in what the banking app shows for each account. The app compares that with what it expected, so it knows what you can spend and can spot a transfer that didn't happen.",
-  ],
-  plan: [
-    "The plan",
-    "Where the spending balance would be today if the month's money were spent evenly. Under plan means more is left than that, so you're on track; over plan means less is left, so the rest of the month needs a little care.",
-  ],
-  super: [
-    "Super",
-    "Money your employer pays into a retirement fund for you, invested until you can use it, from age 60 once you've stopped work.",
-  ],
-  cgt: [
-    "The CGT discount",
-    "Sell something you've held for more than 12 months (counting from the day after you bought it) and only half the gain is added to your taxable income. Sell sooner and all of it is.",
-  ],
-} as const;
-
-/** A term with a dotted underline: tap it to see what it means. */
-export function Term({ k, children }: { k: keyof typeof GLOSSARY; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  const [title, text] = GLOSSARY[k];
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="cursor-help border-0 bg-transparent p-0 text-inherit underline decoration-ink-3 decoration-dotted underline-offset-4 [font:inherit]"
-      >
-        {children}
-      </button>
-      <Sheet open={open} onClose={() => setOpen(false)} title={title}>
-        <p className="m-0 pb-2 text-[16px] leading-relaxed text-ink-2">{text}</p>
-      </Sheet>
-    </>
   );
 }

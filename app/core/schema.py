@@ -463,6 +463,13 @@ def _balance_sheet(conn: sqlite3.Connection) -> None:
     )
 
 
+def _sheet_items(conn: sqlite3.Connection) -> None:
+    """Sheet rows can finish or go. sheet_rows: `ended`, the first year it's nothing (its figures from then on are kept
+    but not counted), and `removed_at` (taken off every year, and can be put back; NULL while it's on the sheet)."""
+    conn.execute("ALTER TABLE sheet_rows ADD COLUMN ended INTEGER")
+    conn.execute("ALTER TABLE sheet_rows ADD COLUMN removed_at INTEGER")
+
+
 MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [
     _baseline,
     _money,
@@ -496,4 +503,5 @@ MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [
     _fire_scenarios,
     _asset_pages,
     _balance_sheet,
+    _sheet_items,
 ]

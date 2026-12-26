@@ -62,7 +62,8 @@ def row_id(sheet: dict[str, Any], name: str) -> int:
 
 
 def test_no_sheet_yet(client: TestClient) -> None:
-    assert ok(client.get("/api/sheet")) == {"this_year": 2026, "rows": [], "years": []}
+    empty = {"this_year": 2026, "rows": [], "years": [], "removed": [], "can_start": False}
+    assert ok(client.get("/api/sheet")) == empty
     assert client.post("/api/sheet/start").status_code == 422
 
 
@@ -139,6 +140,7 @@ def test_a_sheet_is_never_replaced(client: TestClient) -> None:
 
 
 def test_starting_from_the_app(client: TestClient, household: dict) -> None:
+    assert ok(client.get("/api/sheet"))["can_start"] is True
     ok(client.post("/api/networth/assets", json={"kind": "home", "value": dollars(760000)}))
     s = ok(client.post("/api/sheet/start"))
     now = next(y for y in s["years"] if y["when"] == "now")
@@ -146,3 +148,47 @@ def test_starting_from_the_app(client: TestClient, household: dict) -> None:
     assert now["net"] == dollars(760000) + overview["total"] - overview["loan"]["balance"]
     assert figures(s, "Home loan")[2026] == overview["loan"]["balance"] / 100
     assert s["years"][0]["year"] == 2026 and s["years"][-1]["year"] == 2036
+
+
+def test_adding_an_item(client: TestClient) -> None:
+    # The first one starts a sheet.
+    s = ok(client.post("/api/sheet/rows", json={"name": " Car ", "kind": "other", "amount": 2000000, "rate_bp": -1000}))
+    assert figures(s, "Car")[2026] == 20000 and figures(s, "Car")[2027] == 18000
+    s = ok(client.post("/api/sheet/rows", json={"name": "Car loan", "kind": "debt", "amount": 500000, "offsets": 2}))
+    assert [r["name"] for r in s["rows"]] == ["Car", "Car loan"] and s["rows"][1]["offsets"] == 0
+    assert s["years"][0]["net"] == 1500000
+    for wrong in ({"name": "car", "kind": "other"}, {"name": "", "kind": "other"}, {"name": "Boat", "kind": "boat"}):
+        assert client.post("/api/sheet/rows", json=wrong).status_code == 422
+
+
+def test_changing_an_item(client: TestClient) -> None:
+    s = ok(client.post("/api/sheet", json=a_sheet()))
+    cash = row_id(s, "Cash")
+    s = ok(client.put(f"/api/sheet/rows/{cash}", json={"name": "Everyday", "offsets": 0}))
+    assert figures(s, "Everyday")[2025] == 10000 and s["years"][1]["effective_mortgage"] == dollars(255000)
+    assert client.put(f"/api/sheet/rows/{cash}", json={"kind": "debt"}).status_code == 422
+    assert client.put(f"/api/sheet/rows/{cash}", json={"name": "Super"}).status_code == 422
+    assert client.put("/api/sheet/rows/999", json={"name": "X"}).status_code == 404
+
+
+def test_a_finished_item_keeps_its_past(client: TestClient) -> None:
+    s = ok(client.post("/api/sheet", json=a_sheet()))
+    was = [y["net"] for y in s["years"]]
+    loan = row_id(s, "Home loan")
+    s = ok(client.put(f"/api/sheet/rows/{loan}", json={"ended": 2026}))
+    assert figures(s, "Home loan")[2025] == 310000 and set(list(figures(s, "Home loan").values())[1:]) == {0}
+    assert s["years"][0]["net"] == was[0] and loan not in s["years"][1]["typed"]
+    s = ok(client.put(f"/api/sheet/rows/{loan}", json={"ended": None}))
+    assert [y["net"] for y in s["years"]] == was
+
+
+def test_a_removed_item_can_be_put_back(client: TestClient) -> None:
+    s = ok(client.post("/api/sheet", json=a_sheet()))
+    was = [y["net"] for y in s["years"]]
+    home = row_id(s, "Home")
+    s = ok(client.put(f"/api/sheet/rows/{home}", json={"removed": True}))
+    assert s["years"][0]["net"] == was[0] - dollars(500000)
+    assert s["removed"] == [{"id": home, "name": "Home", "kind": "home"}]
+    assert client.put("/api/sheet/years/2026", json={"values": {str(home): 1}}).status_code == 404
+    s = ok(client.put(f"/api/sheet/rows/{home}", json={"removed": False}))
+    assert [y["net"] for y in s["years"]] == was and s["removed"] == []

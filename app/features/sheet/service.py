@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import time
 from typing import Any
 
 from app.core import dates
@@ -18,7 +19,7 @@ from app.features.accounts.service import AccountsService
 from app.features.investments.service import InvestmentsService
 from app.features.networth.service import NetWorthService
 from app.features.retirement.service import RetirementService
-from app.features.sheet.model import KINDS, NOT_OFFSETTING, OFFSET_ACCOUNT, OFFSETTING, Row, columns
+from app.features.sheet.model import DEBTS, KINDS, NOT_OFFSETTING, OFFSET_ACCOUNT, OFFSETTING, Row, columns
 
 KEY = "sheet:settings"
 AHEAD = 10
@@ -62,7 +63,8 @@ class SheetService:
         rows = [
             Row(*r)
             for r in conn.execute(
-                "SELECT id, name, kind, rate_bp, yearly, yearly_from, offsets FROM sheet_rows ORDER BY sort, id"
+                "SELECT id, name, kind, rate_bp, yearly, yearly_from, offsets, ended FROM sheet_rows"
+                " WHERE removed_at IS NULL ORDER BY sort, id"
             )
         ]
         by_id = {r.id: r for r in rows}
@@ -78,13 +80,21 @@ class SheetService:
         return saved
 
     def sheet(self) -> dict[str, Any]:
-        """Every row and every year's column. With no rows yet, `rows` and `years` are empty."""
+        """Every row and every year's column, and what's been removed. With no rows yet, `rows` and `years` are empty,
+        and `can_start` says whether the rest of the app has balances to start from."""
         this_year = dates.today().year
         with self.db.reading() as conn:
             rows = self._rows(conn)
             settings = self._settings(conn)
+            removed = [
+                {"id": r[0], "name": r[1], "kind": r[2]}
+                for r in conn.execute(
+                    "SELECT id, name, kind FROM sheet_rows WHERE removed_at IS NOT NULL ORDER BY removed_at DESC, id"
+                )
+            ]
         if not rows:
-            return {"this_year": this_year, "rows": [], "years": []}
+            can_start = bool(self._from_app())
+            return {"this_year": this_year, "rows": [], "years": [], "removed": removed, "can_start": can_start}
         first = min([this_year, *(y for r in rows for y in r.typed)])
         last = max(this_year + 1, settings.get("last_year") or this_year + AHEAD)
         return {
@@ -99,16 +109,25 @@ class SheetService:
                     "yearly": r.yearly,
                     "yearly_from": r.yearly_from,
                     "offsets": r.offsets,
+                    "ended": r.ended,
                 }
                 for r in rows
             ],
             "years": columns(rows, first, last, this_year, settings.get("born")),
+            "removed": removed,
         }
 
     # -- starting one --------------------------------------------------------------------------
 
     def start(self) -> dict[str, Any]:
         """A sheet from the rest of the app's balances today, as this year's column."""
+        rows = self._from_app()
+        if not rows:
+            raise ValueError("There are no balances in the app to start from.")
+        people = self.retirement.people()
+        return self.load({"rows": rows, "born": people[0]["born"] if people else None})
+
+    def _from_app(self) -> list[dict[str, Any]]:
         year = str(dates.today().year)
         overview = self.accounts.overview()
         people = self.retirement.people()
@@ -143,9 +162,7 @@ class SheetService:
             if owed["amount"]:
                 name = owed["name"] or f"Owed on {thing['name']}"
                 add(name, "debt", owed["amount"], rate_bp=owed["rate_bp"] or 0)
-        if not rows:
-            raise ValueError("There's nothing in the app to start from yet. Add an account first, or load a sheet.")
-        return self.load({"rows": rows, "born": people[0]["born"] if people else None})
+        return rows
 
     def load(self, body: dict[str, Any]) -> dict[str, Any]:
         """A whole sheet at once: {"born": 1990, "last_year": 2036, "rows": [{"name", "kind", "rate_bp", "yearly",
@@ -156,32 +173,108 @@ class SheetService:
             raise ValueError(f"A sheet needs between 1 and {MAX_ROWS} rows.")
         rows = []
         for item in raw:
-            name = " ".join(str(item.get("name") or "").split())[:40] if isinstance(item, dict) else ""
-            if not name:
-                raise ValueError("Give every row a name.")
-            if item.get("kind") not in KINDS:
-                raise ValueError(f"{name}: its kind should be one of {', '.join(KINDS)}.")
+            name = self._name(item)
+            kind = self._kind(item, name)
             values = item.get("values") or {}
             if not isinstance(values, dict):
                 raise ValueError(f"{name}: its figures should be given by year.")
             typed = {_year(y, this_year - 60, this_year + 60): self._amount(v, name) for y, v in values.items()}
-            offsets = _whole(item.get("offsets", 0), 0, OFFSET_ACCOUNT, f"{name}: offsets should be 0, 1 or 2.")
-            rows.append((name, item["kind"], *self._rule(item, name), offsets, typed))
+            rows.append((name, kind, *self._rule(item, name), self._offsets(item, name), typed))
         settings = self._checked_settings(body, {})
         with self.db.writing() as conn:
-            if conn.execute("SELECT 1 FROM sheet_rows LIMIT 1").fetchone():
+            if conn.execute("SELECT 1 FROM sheet_rows WHERE removed_at IS NULL LIMIT 1").fetchone():
                 raise ValueError("There's already a balance sheet, so nothing was loaded.")
-            for sort, (*fields, typed) in enumerate(rows):
-                row_id = conn.execute(
-                    "INSERT INTO sheet_rows (name, kind, rate_bp, yearly, yearly_from, offsets, sort)"
-                    " VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    (*fields, sort),
-                ).lastrowid
-                conn.executemany(
-                    "INSERT INTO sheet_values (row_id, year, amount) VALUES (?, ?, ?)",
-                    [(row_id, y, v) for y, v in typed.items()],
-                )
+            for row in rows:
+                self._insert(conn, *row)
             self._save_settings(conn, settings)
+        return self.sheet()
+
+    @staticmethod
+    def _insert(conn: sqlite3.Connection, *row: Any) -> None:
+        *fields, typed = row
+        row_id = conn.execute(
+            "INSERT INTO sheet_rows (name, kind, rate_bp, yearly, yearly_from, offsets, sort)"
+            " VALUES (?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(sort), 0) + 1 FROM sheet_rows))",
+            fields,
+        ).lastrowid
+        conn.executemany(
+            "INSERT INTO sheet_values (row_id, year, amount) VALUES (?, ?, ?)",
+            [(row_id, y, v) for y, v in typed.items()],
+        )
+
+    # -- what's on it --------------------------------------------------------------------------
+
+    @staticmethod
+    def _name(item: Any) -> str:
+        name = " ".join(str(item.get("name") or "").split())[:40] if isinstance(item, dict) else ""
+        if not name:
+            raise ValueError("Give it a name.")
+        return name
+
+    @staticmethod
+    def _kind(item: dict[str, Any], name: str) -> str:
+        kind = item.get("kind")
+        if kind not in KINDS:
+            raise ValueError(f"{name}: its kind should be one of {', '.join(KINDS)}.")
+        return str(kind)
+
+    @staticmethod
+    def _offsets(item: dict[str, Any], name: str) -> int:
+        offsets = _whole(item.get("offsets", 0), 0, OFFSET_ACCOUNT, f"{name}: offsets should be 0, 1 or 2.")
+        # Only money in the bank sits against the loan.
+        return offsets if item.get("kind") == "bank" else NOT_OFFSETTING
+
+    def add_row(self, body: dict[str, Any]) -> dict[str, Any]:
+        """Something new on the sheet, with what it is this year: {"name": "Car", "kind": "other", "amount": 2700000},
+        and its rule as in `load`. It's nothing in the years before, until they're typed."""
+        name = self._name(body)
+        row = (name, self._kind(body, name), *self._rule(body, name), self._offsets(body, name))
+        typed = {dates.today().year: self._amount(body.get("amount", 0), name)}
+        with self.db.writing() as conn:
+            rows = self._rows(conn)
+            if len(rows) >= MAX_ROWS:
+                raise ValueError(f"A sheet can have up to {MAX_ROWS} items.")
+            self._fresh_name(rows, name)
+            self._insert(conn, *row, typed)
+        return self.sheet()
+
+    @staticmethod
+    def _fresh_name(rows: list[Row], name: str, but: int | None = None) -> None:
+        if any(r.name.lower() == name.lower() and r.id != but for r in rows):
+            raise ValueError(f"There's already an item called {name}.")
+
+    def save_row(self, row_id: int, body: dict[str, Any]) -> dict[str, Any]:
+        """Change an item: its name, kind (an asset stays one), rule or offsets. {"ended": 2026} finishes it from that
+        year with its past kept, and null undoes that. {"removed": true} takes it off every year; false puts it back."""
+        this_year = dates.today().year
+        with self.db.writing() as conn:
+            rows = self._rows(conn)
+            row = next((r for r in rows if r.id == row_id), None)
+            if "removed" in body:
+                if not conn.execute("SELECT 1 FROM sheet_rows WHERE id = ?", (row_id,)).fetchone():
+                    raise LookupError("That item isn't on the sheet any more.")
+                if not body["removed"] and row is None and len(rows) >= MAX_ROWS:
+                    raise ValueError(f"A sheet can have up to {MAX_ROWS} items.")
+                when = int(time.time()) if body["removed"] else None
+                conn.execute("UPDATE sheet_rows SET removed_at = ? WHERE id = ?", (when, row_id))
+            elif row is None:
+                raise LookupError("That item isn't on the sheet any more.")
+            else:
+                now = {k: getattr(row, k) for k in ("name", "kind", "rate_bp", "yearly", "yearly_from", "offsets")}
+                item = {**now, **body}
+                name = self._name(item)
+                kind = self._kind(item, name)
+                if (kind in DEBTS) != row.owed:
+                    raise ValueError(f"{name}: something owned can't become a debt, or the other way. Add a new item.")
+                self._fresh_name(rows, name, row_id)
+                ended = body.get("ended", row.ended)
+                if ended is not None:
+                    ended = _year(ended, this_year - 60, this_year + 60)
+                conn.execute(
+                    "UPDATE sheet_rows SET name = ?, kind = ?, rate_bp = ?, yearly = ?, yearly_from = ?, offsets = ?,"
+                    " ended = ? WHERE id = ?",
+                    (name, kind, *self._rule(item, name), self._offsets(item, name), ended, row_id),
+                )
         return self.sheet()
 
     # -- changing it ---------------------------------------------------------------------------

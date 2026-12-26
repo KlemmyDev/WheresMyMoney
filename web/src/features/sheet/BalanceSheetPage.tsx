@@ -8,9 +8,9 @@ import { useRef, useState, type ReactNode } from "react";
 import { errorMessage } from "~/features/common/api";
 import { Loading } from "~/features/common/brand";
 import { BigNumber, Card, EmptyState } from "~/features/common/ds";
-import { useIsPhone } from "~/features/common/entity";
+import { QuietButton, useIsPhone } from "~/features/common/entity";
 import { money, pct } from "~/features/common/format";
-import { I } from "~/features/common/icons";
+import { Duo, I } from "~/features/common/icons";
 import { Button, ErrorText, PageHead, cn } from "~/features/common/ui";
 import { AssumePanel } from "~/features/sheet/AssumePanel";
 import {
@@ -27,6 +27,7 @@ import {
   type Sheet,
   type SheetYear,
 } from "~/features/sheet/api";
+import { ItemPanel, Removed, type ItemOpen } from "~/features/sheet/ItemPanel";
 import { YearChart, type Series } from "~/features/sheet/YearChart";
 import { YearStep } from "~/features/sheet/YearStep";
 
@@ -34,13 +35,13 @@ export function BalanceSheetPage() {
   const q = useQuery(sheetQuery);
   if (q.isError) return <ErrorText>{errorMessage(q.error)}</ErrorText>;
   if (!q.data) return <Loading />;
-  return q.data.rows.length ? <Filled sheet={q.data} /> : <NoSheet />;
+  return q.data.rows.length ? <Filled sheet={q.data} /> : <NoSheet sheet={q.data} />;
 }
 
 function UpdateLink() {
   return (
     <Link
-      to="/balance-sheet/update"
+      to="/update"
       className="press btn-primary inline-flex min-h-[42px] items-center justify-center rounded-xl px-4 text-[14px] font-semibold no-underline"
     >
       Update balances
@@ -75,6 +76,13 @@ function Filled({ sheet }: { sheet: Sheet }) {
   const [hover, setHover] = useState<number | null>(null);
   const [row, setRow] = useState("net");
   const [assuming, setAssuming] = useState(false);
+  const [item, setItem] = useState<ItemOpen>(null);
+  const openItem = (o: ItemOpen) => {
+    setAssuming(false);
+    setItem(o);
+    // The panel opens at the top of the page, over the chart; the table's buttons can be a long way below it.
+    if (!phone) window.scrollTo({ top: 0, behavior: "smooth" });
+  };
   const found = years.findIndex((y) => y.year === chosen);
   const sel = found < 0 ? now : found;
   const at = hover != null && hover < years.length ? hover : sel;
@@ -116,16 +124,25 @@ function Filled({ sheet }: { sheet: Sheet }) {
   return (
     <>
       <PageHead
-        over="Future"
+        over="What we own and owe"
         title="Balance sheet"
         actions={
           <>
-            <Button onClick={() => setAssuming(!assuming)}>What we assume</Button>
+            {!phone && <Button onClick={() => openItem("own")}>Add an item</Button>}
+            <Button
+              onClick={() => {
+                setItem(null);
+                setAssuming(!assuming);
+              }}
+            >
+              What we assume
+            </Button>
             <UpdateLink />
           </>
         }
       />
       <AssumePanel key={sheet.years.length} sheet={sheet} open={assuming} onClose={() => setAssuming(false)} />
+      <ItemPanel sheet={sheet} open={item} onClose={() => setItem(null)} />
 
       {phone ? (
         <>
@@ -141,7 +158,7 @@ function Filled({ sheet }: { sheet: Sheet }) {
             </div>
           </YearStep>
           <Card className="p-3 sm:p-3">{chart}</Card>
-          <YearList sheet={sheet} y={y} before={before} row={row} choose={choose} />
+          <YearList sheet={sheet} y={y} before={before} row={row} choose={choose} edit={openItem} />
         </>
       ) : (
         <Card lit aria-label="Chart">
@@ -200,7 +217,10 @@ function Filled({ sheet }: { sheet: Sheet }) {
         <Tile label={crypto} year={y.year} value={pct(y.crypto_pct)} note="Of net worth" />
       </div>
 
-      {!phone && <Table sheet={sheet} at={at} sel={sel} row={row} choose={choose} pickYear={setChosen} />}
+      {!phone && (
+        <Table sheet={sheet} at={at} sel={sel} row={row} choose={choose} pickYear={setChosen} edit={openItem} />
+      )}
+      <Removed sheet={sheet} />
     </>
   );
 }
@@ -251,23 +271,25 @@ function Tile({ label, year, value, note }: { label: string; year: number; value
   );
 }
 
-/** A phone's year: every row that has a figure, and how much it moved. */
+/** A phone's year: every row, and how much it moved. Choosing one offers to change it. */
 function YearList({
   sheet,
   y,
   before,
   row,
   choose,
+  edit,
 }: {
   sheet: Sheet;
   y: SheetYear;
   before: SheetYear | null;
   row: string;
   choose: (key: string) => void;
+  edit: (o: ItemOpen) => void;
 }) {
   const all = picks(sheet);
-  const has = (owed: boolean) =>
-    sheet.rows.filter((r) => r.owed === owed && (y.values[r.id] || before?.values[r.id])).map((r) => `row-${r.id}`);
+  const has = (owed: boolean) => sheet.rows.filter((r) => r.owed === owed).map((r) => `row-${r.id}`);
+  const chosen = sheet.rows.find((r) => `row-${r.id}` === row);
   const keys = [...has(false), "assets", ...has(true), "debts"];
   return (
     <Card className="gap-0 px-3.5 py-1">
@@ -276,7 +298,7 @@ function YearList({
         const v = p.of(y);
         const moved = before ? v - p.of(before) : 0;
         const total = key === "assets" || key === "debts";
-        return (
+        const line = (
           <button
             key={key}
             type="button"
@@ -301,7 +323,19 @@ function YearList({
             </span>
           </button>
         );
+        if (row !== key || !chosen) return line;
+        return (
+          <div key={key} className="border-b border-line [&>button]:border-b-0">
+            {line}
+            <div className="flex justify-end">
+              <QuietButton onClick={() => edit(chosen.id)}>Change or remove</QuietButton>
+            </div>
+          </div>
+        );
       })}
+      <div className="flex justify-center">
+        <QuietButton onClick={() => edit("own")}>Add an item</QuietButton>
+      </div>
     </Card>
   );
 }
@@ -310,11 +344,17 @@ type Line = {
   name: string;
   /** Chosen with this key; lines without one can't be charted. */
   pick?: string;
+  /** The item it is, if it can be changed. */
+  id?: number;
   colour?: string;
   strong?: boolean;
   cell: (y: SheetYear) => ReactNode;
   tone?: (y: SheetYear) => string;
 };
+
+const ICON =
+  "press inline-flex size-7 flex-none cursor-pointer items-center justify-center rounded-lg border-0 bg-transparent text-ink-3 hover:bg-raised hover:text-ink [&_svg]:size-4";
+const PENCIL = { b: "M4.5 19.5l1-4.5L16 4.5l3.5 3.5L9 18.5z" };
 
 /** The spreadsheet itself: a column a year. The row names stay put while the years scroll. */
 function Table({
@@ -324,6 +364,7 @@ function Table({
   row,
   choose,
   pickYear,
+  edit,
 }: {
   sheet: Sheet;
   at: number;
@@ -331,6 +372,7 @@ function Table({
   row: string;
   choose: (key: string) => void;
   pickYear: (year: number) => void;
+  edit: (o: ItemOpen) => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const figure = (v: number | null) => (v ? money(v) : "–");
@@ -340,19 +382,22 @@ function Table({
       .map((r) => ({
         name: r.name,
         pick: `row-${r.id}`,
+        id: r.id,
         colour: LOOK[r.kind].colour,
         cell: (y) => figure(owed ? -y.values[r.id] : y.values[r.id]),
       }));
   const grew = (y: SheetYear) => (!y.growth ? "" : y.growth > 0 ? "text-good" : "text-bad");
   const crypto = groupName(sheet, "crypto");
   const aged = sheet.years.some((y) => y.age != null);
-  const parts: { title: string; lines: Line[] }[] = [
+  const parts: { title: string; add?: "own" | "owe"; lines: Line[] }[] = [
     {
       title: "Assets",
+      add: "own",
       lines: [...rows(false), { name: "Total assets", pick: "assets", strong: true, cell: (y) => figure(y.assets) }],
     },
     {
       title: "Debts",
+      add: "owe",
       lines: [...rows(true), { name: "Total debts", pick: "debts", strong: true, cell: (y) => figure(-y.debts) }],
     },
     {
@@ -414,7 +459,19 @@ function Table({
                   scope="rowgroup"
                   className="sticky left-0 z-10 h-9 border-b border-line bg-tile px-2 text-left text-[13.5px] font-semibold text-teal"
                 >
-                  {part.title}
+                  <span className="flex items-center justify-between gap-3">
+                    {part.title}
+                    {part.add && (
+                      <button
+                        type="button"
+                        aria-label={part.add === "own" ? "Add something we own" : "Add something we owe"}
+                        onClick={() => edit(part.add!)}
+                        className={ICON}
+                      >
+                        <Duo g={I.plus} strokeWidth={2} />
+                      </button>
+                    )}
+                  </span>
                 </th>
                 {sheet.years.map((y, i) => (
                   <td key={y.year} className={cn("border-b border-line", i === at && lit)} />
@@ -441,18 +498,30 @@ function Table({
                       scope="row"
                       className={cn("sticky left-0 z-10 border-b border-line p-0", on ? "bg-raised" : "bg-tile")}
                     >
-                      {l.pick ? (
-                        <button
-                          type="button"
-                          aria-pressed={on}
-                          onClick={() => choose(l.pick!)}
-                          className={cn(cls, "cursor-pointer border-0 bg-transparent hover:bg-raised")}
-                        >
-                          {name}
-                        </button>
-                      ) : (
-                        <div className={cls}>{name}</div>
-                      )}
+                      <div className="group flex items-center pr-2">
+                        {l.pick ? (
+                          <button
+                            type="button"
+                            aria-pressed={on}
+                            onClick={() => choose(l.pick!)}
+                            className={cn(cls, "cursor-pointer border-0 bg-transparent hover:bg-raised")}
+                          >
+                            {name}
+                          </button>
+                        ) : (
+                          <div className={cls}>{name}</div>
+                        )}
+                        {l.id != null && (
+                          <button
+                            type="button"
+                            aria-label={`Change ${l.name}`}
+                            onClick={() => edit(l.id!)}
+                            className={ICON}
+                          >
+                            <Duo g={PENCIL} strokeWidth={2} />
+                          </button>
+                        )}
+                      </div>
                     </th>
                     {sheet.years.map((y, i) => (
                       <td
@@ -480,8 +549,9 @@ function Table({
   );
 }
 
-/** No sheet yet: start from what the app knows, or bring one in from a file. */
-function NoSheet() {
+/** Nothing on the sheet: add the first thing, bring one in from a file, or start from balances from before it. */
+function NoSheet({ sheet }: { sheet: Sheet }) {
+  const [item, setItem] = useState<ItemOpen>(null);
   const file = useRef<HTMLInputElement>(null);
   const [unread, setUnread] = useState(false);
   const change = useSheetChange();
@@ -498,23 +568,28 @@ function NoSheet() {
   };
   return (
     <>
-      <PageHead over="Future" title="Balance sheet" />
+      <PageHead over="What we own and owe" title="Balance sheet" />
+      <ItemPanel sheet={sheet} open={item} onClose={() => setItem(null)} />
       <EmptyState
         g={I.networth}
         tone="invest"
         title="Every year, side by side"
         action={
           <div className="flex flex-wrap justify-center gap-2">
-            <Button
-              primary
-              disabled={change.isPending}
-              onClick={() => {
-                setUnread(false);
-                change.mutate({ method: "POST", path: "sheet/start" });
-              }}
-            >
-              Start from our balances
+            <Button primary disabled={change.isPending} onClick={() => setItem("own")}>
+              Add the first item
             </Button>
+            {sheet.can_start && (
+              <Button
+                disabled={change.isPending}
+                onClick={() => {
+                  setUnread(false);
+                  change.mutate({ method: "POST", path: "sheet/start" });
+                }}
+              >
+                Start from our balances
+              </Button>
+            )}
             <Button disabled={change.isPending} onClick={() => file.current?.click()}>
               Load a sheet file
             </Button>
@@ -537,6 +612,7 @@ function NoSheet() {
       {(unread || change.isError) && (
         <ErrorText>{unread ? "That file isn't a sheet the app can read." : errorMessage(change.error)}</ErrorText>
       )}
+      <Removed sheet={sheet} />
     </>
   );
 }

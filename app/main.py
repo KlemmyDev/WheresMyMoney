@@ -101,16 +101,12 @@ def create_app(config: Config | None = None, *, serve_web: bool = True) -> FastA
             )
         if config.background:
             await services.updates.start()  # asks GitHub for a newer version every few hours, unless turned off
-            await services.notifications.start()  # check-in reminders and alerts
             await services.backups.start()  # a backup each night at 3am
-            if not config.demo:  # the demo's made-up prices stay as they are (Look up prices still works)
-                await services.investments.start()  # fund prices, once a day after the market shuts
+            # Not started: notifications and fund prices. They're about the check-ins, bills, spending and holdings the
+            # app no longer has pages for (the balance sheet is what's kept up to date now).
         yield
         if config.background:
-            if not config.demo:
-                await services.investments.stop()
             await services.backups.stop()
-            await services.notifications.stop()
             await services.updates.stop()
 
     # The API's documentation is only served with API_DOCS=1, and then under /api, so it needs signing in too.

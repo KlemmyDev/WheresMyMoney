@@ -34,7 +34,7 @@ export function LoginPage({ redirectTo }: { redirectTo?: string }) {
     mutationFn: () => apiSend("POST", setup ? "auth/setup" : "auth/login", f),
     onSuccess: async () => {
       await qc.invalidateQueries();
-      navigate({ to: redirectTo || (setup ? "/setup" : "/") });
+      navigate({ to: redirectTo || "/" });
     },
   });
   return (
