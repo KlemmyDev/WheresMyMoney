@@ -240,3 +240,34 @@ def test_the_offset_without_a_loan(client: TestClient) -> None:
     ok(client.post("/api/sheet/rows", json={"name": "Cash", "kind": "bank", "amount": 100, "offsets": 1}))
     o = ok(client.get("/api/sheet/offset"))
     assert o["years"] == [] and o["covered"] is None and o["loan"] is None
+
+
+def test_what_if_the_whole_sheet(client: TestClient) -> None:
+    s = ok(client.post("/api/sheet", json=a_sheet()))
+    same = ok(client.post("/api/sheet/try", json={}))
+    assert same["years"] == s["years"] and same["covered"] == ok(client.get("/api/sheet/offset"))["covered"]
+
+    def tried(**change: Any) -> dict[int, dict[str, Any]]:
+        out = ok(client.post("/api/sheet/try", json=change))
+        return {y["year"]: y for y in out["years"]}
+
+    was = {y["year"]: y for y in s["years"]}
+    home, super_, loan = (row_id(s, n) for n in ("Home", "Super", "Home loan"))
+    # Growth moves the years that are worked out, from next year on.
+    t = tried(rows=[{"id": super_, "rate_bp": 0, "yearly": 0}])
+    assert t[2026] == was[2026] and t[2030]["values"][str(super_)] == dollars(100000)
+    # A planned figure is a slider of its own, and growth carries on from it.
+    t = tried(rows=[{"id": home, "planned": dollars(700000)}])
+    assert t[2027]["net"] == was[2027]["net"] + dollars(100000)
+    assert t[2028]["values"][str(home)] == dollars(714000)
+    # More savings count, and save interest on the loan from the year after.
+    t = tried(extra=dollars(10000))
+    assert t[2027]["net"] == was[2027]["net"] + dollars(10000)
+    assert t[2028]["net"] == was[2028]["net"] + dollars(20500)
+    # The loan's the same one the offset page tries.
+    t = tried(rows=[{"id": loan, "rate_bp": 800}])
+    o = ok(client.get("/api/sheet/offset", params={"rate_bp": 800}))
+    assert [y["groups"]["loan"] for y in t.values()] == [y["loan"] for y in o["years"]]
+    assert ok(client.get("/api/sheet")) == s
+    assert client.post("/api/sheet/try", json={"rows": [{"id": super_, "planned": 1}]}).status_code == 422
+    assert client.post("/api/sheet/try", json={"rows": [{"id": 999}]}).status_code == 404

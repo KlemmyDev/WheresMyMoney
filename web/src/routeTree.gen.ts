@@ -16,6 +16,7 @@ import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppOffsetRouteImport } from './routes/_app/offset'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppUpdateRouteImport } from './routes/_app/update'
+import { Route as AppWhatIfRouteImport } from './routes/_app/what-if'
 
 const SplatRoute = SplatRouteImport.update({
   id: '/$',
@@ -51,6 +52,11 @@ const AppUpdateRoute = AppUpdateRouteImport.update({
   path: '/update',
   getParentRoute: () => AppRoute,
 } as any)
+const AppWhatIfRoute = AppWhatIfRouteImport.update({
+  id: '/what-if',
+  path: '/what-if',
+  getParentRoute: () => AppRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/$': typeof SplatRoute
@@ -59,6 +65,7 @@ export interface FileRoutesByFullPath {
   '/offset': typeof AppOffsetRoute
   '/settings': typeof AppSettingsRoute
   '/update': typeof AppUpdateRoute
+  '/what-if': typeof AppWhatIfRoute
 }
 export interface FileRoutesByTo {
   '/$': typeof SplatRoute
@@ -66,6 +73,7 @@ export interface FileRoutesByTo {
   '/offset': typeof AppOffsetRoute
   '/settings': typeof AppSettingsRoute
   '/update': typeof AppUpdateRoute
+  '/what-if': typeof AppWhatIfRoute
   '/': typeof AppIndexRoute
 }
 export interface FileRoutesById {
@@ -76,13 +84,15 @@ export interface FileRoutesById {
   '/_app/offset': typeof AppOffsetRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/update': typeof AppUpdateRoute
+  '/_app/what-if': typeof AppWhatIfRoute
   '/_app/': typeof AppIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/$' | '/' | '/login' | '/offset' | '/settings' | '/update'
+  fullPaths:
+    '/$' | '/' | '/login' | '/offset' | '/settings' | '/update' | '/what-if'
   fileRoutesByTo: FileRoutesByTo
-  to: '/$' | '/login' | '/offset' | '/settings' | '/update' | '/'
+  to: '/$' | '/login' | '/offset' | '/settings' | '/update' | '/what-if' | '/'
   id:
     | '__root__'
     | '/$'
@@ -91,6 +101,7 @@ export interface FileRouteTypes {
     | '/_app/offset'
     | '/_app/settings'
     | '/_app/update'
+    | '/_app/what-if'
     | '/_app/'
   fileRoutesById: FileRoutesById
 }
@@ -151,6 +162,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppUpdateRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/what-if': {
+      id: '/_app/what-if'
+      path: '/what-if'
+      fullPath: '/what-if'
+      preLoaderRoute: typeof AppWhatIfRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
@@ -158,6 +176,7 @@ interface AppRouteChildren {
   AppOffsetRoute: typeof AppOffsetRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppUpdateRoute: typeof AppUpdateRoute
+  AppWhatIfRoute: typeof AppWhatIfRoute
   AppIndexRoute: typeof AppIndexRoute
 }
 
@@ -165,6 +184,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppOffsetRoute: AppOffsetRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppUpdateRoute: AppUpdateRoute,
+  AppWhatIfRoute: AppWhatIfRoute,
   AppIndexRoute: AppIndexRoute,
 }
 

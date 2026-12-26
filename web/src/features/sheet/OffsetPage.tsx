@@ -14,6 +14,7 @@ import { I } from "~/features/common/icons";
 import { ErrorText, PageHead, cn } from "~/features/common/ui";
 import { LOOK, OWED_COLOUR, offsetQuery, type Offset, type OffsetTry, type OffsetYear } from "~/features/sheet/api";
 import { MeetChart } from "~/features/sheet/MeetChart";
+import { Slider } from "~/features/sheet/Slider";
 import { YearChart } from "~/features/sheet/YearChart";
 
 const GOOD = "var(--color-savings-fill)";
@@ -335,42 +336,5 @@ function WhatIf({
         </div>
       </div>
     </Card>
-  );
-}
-
-function Slider({
-  label,
-  value,
-  min,
-  max,
-  step,
-  show,
-  onChange,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step: number;
-  show: (v: number) => string;
-  onChange: (v: number) => void;
-}) {
-  return (
-    <label className="flex flex-col gap-1">
-      <span className="flex justify-between gap-3 text-[14px]">
-        <span className="text-ink-2">{label}</span>
-        <b className="num">{show(value)}</b>
-      </span>
-      <input
-        type="range"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        aria-valuetext={show(value)}
-        onChange={(e) => onChange(Number(e.target.value))}
-        className="h-11 w-full cursor-pointer accent-teal"
-      />
-    </label>
   );
 }

@@ -86,6 +86,16 @@ export const offsetQuery = (t: OffsetTry = {}) =>
     queryFn: ({ signal }) => apiGet<Offset>("sheet/offset", t, { signal }),
   });
 
+/** One item's what-if: only what's changed. `planned` is its last figure typed for a year ahead. */
+export type RowTry = { rate_bp?: number; yearly?: number; planned?: number };
+export type SheetTry = { extra: number; rows: ({ id: number } & RowTry)[] };
+
+export const tryQuery = (t: SheetTry) =>
+  queryOptions({
+    queryKey: ["sheet-try", t],
+    queryFn: () => apiSend<{ years: SheetYear[]; covered: number | null }>("POST", "sheet/try", t),
+  });
+
 /** Every change answers with the whole sheet, worked out again. */
 export function useSheetChange(onSaved?: (s: Sheet) => void) {
   const qc = useQueryClient();
@@ -96,6 +106,7 @@ export function useSheetChange(onSaved?: (s: Sheet) => void) {
       qc.setQueryData(sheetQuery.queryKey, s);
       // Worked out from the sheet, so it's asked for again.
       qc.removeQueries({ queryKey: ["sheet-offset"] });
+      qc.removeQueries({ queryKey: ["sheet-try"] });
       onSaved?.(s);
     },
   });

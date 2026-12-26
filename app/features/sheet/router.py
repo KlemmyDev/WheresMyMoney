@@ -33,6 +33,12 @@ async def offset(svc: ServicesDep, extra: int = 0, rate_bp: int | None = None, y
     return await run(svc.sheet.offset, extra, rate_bp, yearly)
 
 
+@router.post("/try")
+async def try_out(svc: ServicesDep, body: JsonBody):
+    """What if, saving nothing: {"extra": 500000, "rows": [{"id": 3, "rate_bp": 700, "yearly": 100000}]}."""
+    return await run(svc.sheet.try_out, body)
+
+
 @router.post("/rows")
 async def add_row(svc: ServicesDep, body: JsonBody):
     """Add something owned or owed: {"name": "Car", "kind": "other", "amount": 2700000}."""

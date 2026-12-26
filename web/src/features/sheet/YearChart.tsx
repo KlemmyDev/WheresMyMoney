@@ -13,6 +13,7 @@ export function YearChart({
   up,
   down = [],
   line,
+  faint,
   at,
   onHover,
   onPick,
@@ -27,6 +28,8 @@ export function YearChart({
   up: Series[];
   down?: Series[];
   line?: number[];
+  /** A dashed line to compare with. */
+  faint?: number[];
   at: number;
   onHover: (i: number | null) => void;
   onPick: (i: number) => void;
@@ -43,7 +46,7 @@ export function YearChart({
   const bar = step * (compact ? 0.8 : 0.72);
   const sum = (s: Series[], i: number) => s.reduce((t, r) => t + Math.max(r.values[i], 0), 0);
   const all = years.map((_, i) => i);
-  const hi = Math.max(1, ...all.map((i) => sum(up, i)), ...(line ?? [])) * 1.04;
+  const hi = Math.max(1, ...all.map((i) => sum(up, i)), ...(line ?? []), ...(faint ?? [])) * 1.04;
   const lo = Math.max(0, ...all.map((i) => sum(down, i)), ...(line ?? []).map((v) => -v)) * 1.06;
   const y = (v: number) => 8 + ((hi - v) / (hi + lo)) * (H - foot - 8);
   const cx = (i: number) => i * step + step / 2;
@@ -126,6 +129,17 @@ export function YearChart({
           </g>
         ))}
         <line x1={0} x2={W} y1={y(0)} y2={y(0)} stroke="var(--color-line-2)" />
+        {faint && (
+          <path
+            d={faint.map((v, i) => `${i ? "L" : "M"}${cx(i).toFixed(1)} ${y(v).toFixed(1)}`).join("")}
+            className="pointer-events-none"
+            fill="none"
+            stroke="var(--color-ink)"
+            strokeOpacity={0.6}
+            strokeWidth={2}
+            strokeDasharray="5 6"
+          />
+        )}
         {line && (
           <g className="pointer-events-none">
             <path
