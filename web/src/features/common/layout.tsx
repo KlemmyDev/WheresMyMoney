@@ -1,6 +1,6 @@
 /**
  * Every signed-in page's frame: the logo (the way home) and the app's few pages. The balance sheet is the app, so
- * there's no menu to open; a page added around it goes in PAGES.
+ * there's no menu to open; a page added around it goes in PAGES. A phone has them as tabs under the page's name.
  */
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useSyncExternalStore, type ReactNode } from "react";
@@ -8,8 +8,9 @@ import { Logo, Mark } from "~/features/common/brand";
 import { Banner } from "~/features/common/ds";
 import { Chip, I, type Glyph } from "~/features/common/icons";
 
-const PAGES: readonly { to: "/" | "/settings"; label: string; g: Glyph; also?: string }[] = [
+const PAGES: readonly { to: "/" | "/offset" | "/settings"; label: string; g: Glyph; also?: string }[] = [
   { to: "/", label: "Balance sheet", g: I.networth, also: "/update" },
+  { to: "/offset", label: "Mortgage offset", g: I.loan },
   { to: "/settings", label: "Settings", g: I.settings },
 ];
 
@@ -73,6 +74,24 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Chip g={I.settings} tone={path === "/settings" ? "grad" : "neutral"} size="md" />
         </Link>
       </header>
+      {path !== "/settings" && path !== "/update" && (
+        <nav
+          aria-label="Pages"
+          className="mx-4 mt-2 flex gap-0.5 rounded-[16px] border border-line bg-tile p-1 sm:hidden"
+        >
+          {PAGES.filter((p) => p.to !== "/settings").map((p) => (
+            <Link
+              key={p.to}
+              to={p.to}
+              activeProps={{}}
+              aria-current={p === page ? "page" : undefined}
+              className="press flex min-h-11 flex-1 items-center justify-center rounded-xl text-[14px] font-semibold text-ink-3 no-underline aria-[current=page]:bg-teal/15 aria-[current=page]:text-teal"
+            >
+              {p.label}
+            </Link>
+          ))}
+        </nav>
+      )}
 
       <main key={path} className="screen mx-auto flex max-w-[1360px] flex-col gap-4 px-4 pt-3 pb-14 sm:px-7 sm:pt-6">
         {!online && (

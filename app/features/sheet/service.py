@@ -19,11 +19,22 @@ from app.features.accounts.service import AccountsService
 from app.features.investments.service import InvestmentsService
 from app.features.networth.service import NetWorthService
 from app.features.retirement.service import RetirementService
-from app.features.sheet.model import DEBTS, KINDS, NOT_OFFSETTING, OFFSET_ACCOUNT, OFFSETTING, Row, columns
+from app.features.sheet.model import (
+    DEBTS,
+    KINDS,
+    NOT_OFFSETTING,
+    OFFSET_ACCOUNT,
+    OFFSETTING,
+    Row,
+    columns,
+    covered_in,
+    offset,
+)
 
 KEY = "sheet:settings"
 AHEAD = 10
 MAX_ROWS = 40
+LOOK_AHEAD = 30  # years past the sheet's last to look for the loan being covered
 MAX_AMOUNT = 10**13  # $100 billion, in cents
 
 
@@ -95,8 +106,7 @@ class SheetService:
         if not rows:
             can_start = bool(self._from_app())
             return {"this_year": this_year, "rows": [], "years": [], "removed": removed, "can_start": can_start}
-        first = min([this_year, *(y for r in rows for y in r.typed)])
-        last = max(this_year + 1, settings.get("last_year") or this_year + AHEAD)
+        first, last = self._span(rows, settings, this_year)
         return {
             "this_year": this_year,
             "rows": [
@@ -115,6 +125,35 @@ class SheetService:
             ],
             "years": columns(rows, first, last, this_year, settings.get("born")),
             "removed": removed,
+        }
+
+    @staticmethod
+    def _span(rows: list[Row], settings: dict[str, Any], this_year: int) -> tuple[int, int]:
+        first = min([this_year, *(y for r in rows for y in r.typed)])
+        return first, max(this_year + 1, settings.get("last_year") or this_year + AHEAD)
+
+    def offset(self, extra: int = 0, rate_bp: int | None = None, yearly: int | None = None) -> dict[str, Any]:
+        """The home loan against what offsets it, or a what-if of it (nothing's saved). `covered` is the year they
+        meet, which can be after the sheet's last. `loan` is null with no home loan, or more than one to change."""
+        _whole(extra, 0, MAX_AMOUNT, "The extra a year should be an amount.")
+        if rate_bp is not None:
+            _whole(rate_bp, 0, 10000, "The rate should be between 0 and 100%.")
+        if yearly is not None:
+            _whole(yearly, 0, MAX_AMOUNT, "The repayments a year should be an amount.")
+        this_year = dates.today().year
+        with self.db.reading() as conn:
+            rows = self._rows(conn)
+            first, last = self._span(rows, self._settings(conn), this_year)
+        loans = [r for r in rows if r.kind == "loan" and not r.over(this_year)]
+        years = offset(rows, first, last + LOOK_AHEAD, this_year, extra=extra, rate_bp=rate_bp, yearly=yearly)
+        shown = [y for y in years if y["year"] <= last]
+        one = loans[0] if len(loans) == 1 else None
+        return {
+            "this_year": this_year,
+            "years": shown if loans else [],
+            "covered": covered_in(years, this_year) if loans else None,
+            "against": [r.name for r in rows if not r.owed and r.offsets and not r.over(this_year)],
+            "loan": {"name": one.name, "rate_bp": one.rate_bp, "yearly": one.yearly} if one else None,
         }
 
     # -- starting one --------------------------------------------------------------------------

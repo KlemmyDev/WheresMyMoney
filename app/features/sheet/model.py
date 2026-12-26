@@ -14,7 +14,7 @@ so it is from the year it `ended`.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 ASSETS = ("home", "super", "bank", "crypto", "shares", "other")
@@ -127,3 +127,76 @@ def columns(rows: list[Row], first: int, last: int, this_year: int, born: int | 
 
 def at_ratio(part: int, whole: int) -> float | None:
     return part / whole if whole > 0 else None
+
+
+def offset(
+    rows: list[Row],
+    first: int,
+    last: int,
+    this_year: int,
+    *,
+    extra: int = 0,
+    rate_bp: int | None = None,
+    yearly: int | None = None,
+) -> list[dict[str, Any]]:
+    """The home loan against the money offsetting it, a year at a time, and the interest that saves.
+
+    A year's interest is on the part of the loan that wasn't covered at the end of the year before; what's `saved` is
+    the interest the covered part would have cost. Both are at the loan's rate now, so they're estimates for the past.
+    `repaid` is what came off the loan, for the years it's worked out (a typed balance doesn't say why it moved).
+
+    What if, from next year: `extra` more a year against the loan, or another `rate_bp` or `yearly` repayment."""
+    years = range(first, last + 1)
+    was = project(rows, first, last)
+    if extra:
+        rows = [*rows, Row(0, "Extra", "bank", yearly=extra, offsets=OFFSETTING, typed={this_year: 0})]
+    trying = []
+    for r in rows:
+        if r.kind == "loan" and (rate_bp is not None or yearly is not None):
+            # The years up to now stay as they are.
+            typed = {y: was[r.id][n] for n, y in enumerate(years) if y <= this_year} | r.typed
+            rate = r.rate_bp if rate_bp is None else rate_bp
+            r = replace(r, rate_bp=rate, yearly=r.yearly if yearly is None else yearly, typed=typed)
+        trying.append(r)
+    rates = {r.id: r.rate_bp for r in rows}
+    at = project(trying, first, last)
+    loans = [r for r in trying if r.kind == "loan"]
+    out: list[dict[str, Any]] = []
+    for n, y in enumerate(years):
+        against = sum(at[r.id][n] for r in trying if not r.owed and r.offsets)
+        owing = sum(at[r.id][n] for r in loans)
+        interest = saved = 0.0
+        repaid: int | None = 0
+        left: float = sum(at[r.id][n - 1] for r in trying if not r.owed and r.offsets) if n else 0
+        for r in loans if n else []:
+            before = at[r.id][n - 1]
+            covered = min(max(left, 0.0), before)
+            left -= covered
+            if r.over(y):
+                continue
+            at_rate = (r.rate_bp if y > this_year else rates[r.id]) / 10000
+            charged = (before - covered) * at_rate
+            interest += charged
+            saved += covered * at_rate
+            if (y in r.typed and before) or repaid is None:
+                repaid = None
+            else:
+                repaid += at[r.id][n - 1] - at[r.id][n] if before else 0
+        out.append(
+            {
+                "year": y,
+                "when": "past" if y < this_year else "now" if y == this_year else "ahead",
+                "loan": owing,
+                "against": against,
+                "effective": owing - against,
+                "interest": round(interest) if n else None,
+                "saved": round(saved) if n else None,
+                "repaid": repaid if n else None,
+            }
+        )
+    return out
+
+
+def covered_in(years: list[dict[str, Any]], this_year: int) -> int | None:
+    """The first year, from now, that ends with the loan covered (or gone)."""
+    return next((y["year"] for y in years if y["year"] >= this_year and y["effective"] <= 0), None)

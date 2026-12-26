@@ -27,6 +27,12 @@ async def load(svc: ServicesDep, body: JsonBody):
     return await run(svc.sheet.load, body)
 
 
+@router.get("/offset")
+async def offset(svc: ServicesDep, extra: int = 0, rate_bp: int | None = None, yearly: int | None = None):
+    """The home loan against what offsets it, by year; with a what-if: ?extra=500000&rate_bp=550&yearly=3000000."""
+    return await run(svc.sheet.offset, extra, rate_bp, yearly)
+
+
 @router.post("/rows")
 async def add_row(svc: ServicesDep, body: JsonBody):
     """Add something owned or owed: {"name": "Car", "kind": "other", "amount": 2700000}."""

@@ -192,3 +192,51 @@ def test_a_removed_item_can_be_put_back(client: TestClient) -> None:
     assert client.put("/api/sheet/years/2026", json={"values": {str(home): 1}}).status_code == 404
     s = ok(client.put(f"/api/sheet/rows/{home}", json={"removed": False}))
     assert [y["net"] for y in s["years"]] == was and s["removed"] == []
+
+
+def test_the_offset(client: TestClient) -> None:
+    ok(client.post("/api/sheet", json=a_sheet()))
+    o = ok(client.get("/api/sheet/offset"))
+    y = {c["year"]: c for c in o["years"]}
+    assert o["against"] == ["Cash", "Offset"] and o["loan"] == {
+        "name": "Home loan",
+        "rate_bp": 500,
+        "yearly": dollars(20000),
+    }
+    assert y[2025]["interest"] is None
+    # 2027: 5% on the $250,000 that $50,000 doesn't cover, which saves 5% of that.
+    assert (y[2027]["interest"], y[2027]["saved"], y[2027]["repaid"]) == (dollars(12500), dollars(2500), dollars(7500))
+    # A typed balance doesn't say why it moved.
+    assert y[2026]["repaid"] is None and y[2026]["interest"] == dollars(15000)
+    # It's the same loan as the sheet's, and nothing is left out of a year's repayments.
+    sheet = ok(client.get("/api/sheet"))
+    assert [c["loan"] for c in o["years"]] == [c["groups"]["loan"] for c in sheet["years"]]
+    assert [c["effective"] for c in o["years"]] == [c["effective_mortgage"] for c in sheet["years"]]
+    for c in o["years"][2:]:
+        assert abs(c["interest"] + c["repaid"] - dollars(20000)) <= 1
+    # Met after the sheet's last year.
+    assert o["covered"] > 2030 and max(y) == 2030
+
+
+def test_what_if_the_offset(client: TestClient) -> None:
+    ok(client.post("/api/sheet", json=a_sheet()))
+    base = ok(client.get("/api/sheet/offset"))
+    more = ok(client.get("/api/sheet/offset", params={"extra": dollars(70000)}))
+    was, now = ({c["year"]: c for c in o["years"]} for o in (base, more))
+    assert now[2026] == was[2026] and now[2027]["against"] == was[2027]["against"] + dollars(70000)
+    assert now[2030]["against"] == was[2030]["against"] + dollars(280000)
+    assert more["covered"] == 2029 < base["covered"]
+    dearer = ok(client.get("/api/sheet/offset", params={"rate_bp": 800, "yearly": dollars(30000)}))
+    late = {c["year"]: c for c in dearer["years"]}
+    assert late[2026] == was[2026] and late[2027]["interest"] == dollars(20000)
+    assert late[2027]["repaid"] == dollars(10000)
+    # Trying something changes nothing.
+    assert ok(client.get("/api/sheet/offset")) == base
+    assert client.get("/api/sheet/offset", params={"rate_bp": -1}).status_code == 422
+
+
+def test_the_offset_without_a_loan(client: TestClient) -> None:
+    assert ok(client.get("/api/sheet/offset"))["years"] == []
+    ok(client.post("/api/sheet/rows", json={"name": "Cash", "kind": "bank", "amount": 100, "offsets": 1}))
+    o = ok(client.get("/api/sheet/offset"))
+    assert o["years"] == [] and o["covered"] is None and o["loan"] is None

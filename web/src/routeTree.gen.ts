@@ -13,6 +13,7 @@ import { Route as SplatRouteImport } from './routes/$'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as AppOffsetRouteImport } from './routes/_app/offset'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppUpdateRouteImport } from './routes/_app/update'
 
@@ -35,6 +36,11 @@ const AppIndexRoute = AppIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppOffsetRoute = AppOffsetRouteImport.update({
+  id: '/offset',
+  path: '/offset',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppSettingsRoute = AppSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
@@ -50,12 +56,14 @@ export interface FileRoutesByFullPath {
   '/$': typeof SplatRoute
   '/': typeof AppIndexRoute
   '/login': typeof LoginRoute
+  '/offset': typeof AppOffsetRoute
   '/settings': typeof AppSettingsRoute
   '/update': typeof AppUpdateRoute
 }
 export interface FileRoutesByTo {
   '/$': typeof SplatRoute
   '/login': typeof LoginRoute
+  '/offset': typeof AppOffsetRoute
   '/settings': typeof AppSettingsRoute
   '/update': typeof AppUpdateRoute
   '/': typeof AppIndexRoute
@@ -65,20 +73,22 @@ export interface FileRoutesById {
   '/$': typeof SplatRoute
   '/_app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
+  '/_app/offset': typeof AppOffsetRoute
   '/_app/settings': typeof AppSettingsRoute
   '/_app/update': typeof AppUpdateRoute
   '/_app/': typeof AppIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/$' | '/' | '/login' | '/settings' | '/update'
+  fullPaths: '/$' | '/' | '/login' | '/offset' | '/settings' | '/update'
   fileRoutesByTo: FileRoutesByTo
-  to: '/$' | '/login' | '/settings' | '/update' | '/'
+  to: '/$' | '/login' | '/offset' | '/settings' | '/update' | '/'
   id:
     | '__root__'
     | '/$'
     | '/_app'
     | '/login'
+    | '/_app/offset'
     | '/_app/settings'
     | '/_app/update'
     | '/_app/'
@@ -120,6 +130,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/offset': {
+      id: '/_app/offset'
+      path: '/offset'
+      fullPath: '/offset'
+      preLoaderRoute: typeof AppOffsetRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/settings': {
       id: '/_app/settings'
       path: '/settings'
@@ -138,12 +155,14 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppRouteChildren {
+  AppOffsetRoute: typeof AppOffsetRoute
   AppSettingsRoute: typeof AppSettingsRoute
   AppUpdateRoute: typeof AppUpdateRoute
   AppIndexRoute: typeof AppIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppOffsetRoute: AppOffsetRoute,
   AppSettingsRoute: AppSettingsRoute,
   AppUpdateRoute: AppUpdateRoute,
   AppIndexRoute: AppIndexRoute,
