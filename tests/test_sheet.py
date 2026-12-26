@@ -1,0 +1,148 @@
+"""The yearly balance sheet: typed figures, the years worked out from them, and the totals. Made-up numbers."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from fastapi.testclient import TestClient
+
+from tests.conftest import dollars, ok
+
+
+def a_sheet() -> dict[str, Any]:
+    def by_year(**figures: float) -> dict[str, int]:
+        return {y[1:]: dollars(v) for y, v in figures.items()}
+
+    return {
+        "born": 1990,
+        "last_year": 2030,
+        "rows": [
+            {"name": "Cash", "kind": "bank", "offsets": 1, "values": by_year(y2025=10000, y2026=5000)},
+            {"name": "Offset", "kind": "bank", "offsets": 2, "values": by_year(y2025=0, y2026=45000, y2028=60000)},
+            {"name": "Other bank", "kind": "bank", "values": by_year(y2026=1000, y2027=0)},
+            {
+                "name": "Super",
+                "kind": "super",
+                "rate_bp": 1000,
+                "yearly": dollars(10000),
+                "values": by_year(y2026=100000),
+            },
+            {
+                "name": "Home",
+                "kind": "home",
+                "rate_bp": 200,
+                "values": by_year(y2025=500000, y2026=500000, y2027=600000),
+            },
+            {
+                "name": "Bitcoin",
+                "kind": "crypto",
+                "rate_bp": 2000,
+                "yearly": dollars(1000),
+                "yearly_from": 2028,
+                "values": by_year(y2026=1000),
+            },
+            {
+                "name": "Home loan",
+                "kind": "loan",
+                "rate_bp": 500,
+                "yearly": dollars(20000),
+                "values": by_year(y2025=310000, y2026=300000),
+            },
+        ],
+    }
+
+
+def figures(sheet: dict[str, Any], name: str) -> dict[int, float]:
+    row = next(str(r["id"]) for r in sheet["rows"] if r["name"] == name)
+    return {y["year"]: y["values"][row] / 100 for y in sheet["years"]}
+
+
+def row_id(sheet: dict[str, Any], name: str) -> int:
+    return next(int(r["id"]) for r in sheet["rows"] if r["name"] == name)
+
+
+def test_no_sheet_yet(client: TestClient) -> None:
+    assert ok(client.get("/api/sheet")) == {"this_year": 2026, "rows": [], "years": []}
+    assert client.post("/api/sheet/start").status_code == 422
+
+
+def test_years_ahead_are_worked_out(client: TestClient) -> None:
+    s = ok(client.post("/api/sheet", json=a_sheet()))
+    assert [(y["year"], y["when"]) for y in s["years"]][:3] == [(2025, "past"), (2026, "now"), (2027, "ahead")]
+    assert s["years"][-1]["year"] == 2030 and s["years"][0]["age"] == 35
+    # Added first, then grown; a typed figure wins, and growth carries on from it.
+    assert figures(s, "Super")[2025] == 0 and figures(s, "Super")[2027] == 121000
+    assert figures(s, "Home")[2027] == 600000 and figures(s, "Home")[2028] == 612000
+    # What's added can start later: only growth in 2027.
+    assert figures(s, "Bitcoin")[2027] == 1200 and figures(s, "Bitcoin")[2028] == 2640
+    # A bank balance stays where it was until another's typed.
+    assert figures(s, "Offset")[2027] == 45000 and figures(s, "Offset")[2030] == 60000
+    # Interest is on what the cash and offset didn't cover: 5% of 300,000 − 50,000, less 20,000 repaid.
+    assert figures(s, "Home loan")[2027] == 292500
+
+
+def test_the_summary_adds_up(client: TestClient) -> None:
+    y = ok(client.post("/api/sheet", json=a_sheet()))["years"]
+    now = y[1]
+    assert now["assets"] == dollars(652000) and now["debts"] == dollars(300000) and now["net"] == dollars(352000)
+    assert y[0]["growth"] is None and now["growth"] == dollars(152000) and now["growth_pct"] == 0.76
+    assert now["liquid"] == dollars(52000)
+    assert now["effective_mortgage"] == dollars(250000)  # the other bank isn't against the loan
+    assert now["offset_pct"] == 0.15  # the offset account alone
+    assert round(y[0]["offset_pct"], 4) == round(10000 / 310000, 4)  # nothing in it: whatever does offset
+
+
+def test_a_loan_covered_in_full_costs_no_interest(client: TestClient) -> None:
+    s = a_sheet()
+    s["rows"][1]["values"]["2026"] = dollars(400000)
+    got = ok(client.post("/api/sheet", json=s))
+    assert figures(got, "Home loan")[2027] == 280000
+    assert got["years"][1]["effective_mortgage"] == dollars(-105000)
+    assert min(figures(got, "Home loan").values()) >= 0
+
+
+def test_typing_a_year_moves_the_years_after(client: TestClient) -> None:
+    s = ok(client.post("/api/sheet", json=a_sheet()))
+    home = row_id(s, "Super")
+    s = ok(client.put("/api/sheet/years/2026", json={"values": {str(home): dollars(110000)}}))
+    assert figures(s, "Super")[2027] == 132000 and figures(s, "Cash")[2026] == 5000
+    # A year ahead can be typed, then given back to the sums. This year can't be blank.
+    ok(client.put("/api/sheet/years/2028", json={"values": {str(home): 0}}))
+    s = ok(client.put("/api/sheet/years/2028", json={"values": {str(home): None}}))
+    assert figures(s, "Super")[2028] == 156200 and home not in s["years"][3]["typed"]
+    assert client.put("/api/sheet/years/2026", json={"values": {str(home): None}}).status_code == 422
+    assert client.put("/api/sheet/years/2026", json={"values": {str(home): 1.5}}).status_code == 422
+    assert client.put("/api/sheet/years/2026", json={"values": {"999": 1}}).status_code == 404
+
+
+def test_a_year_saves_all_or_nothing(client: TestClient) -> None:
+    s = ok(client.post("/api/sheet", json=a_sheet()))
+    values = {str(row_id(s, "Cash")): dollars(7), str(row_id(s, "Super")): "lots"}
+    assert client.put("/api/sheet/years/2026", json={"values": values}).status_code == 422
+    assert figures(ok(client.get("/api/sheet")), "Cash")[2026] == 5000
+
+
+def test_what_we_assume(client: TestClient) -> None:
+    s = ok(client.post("/api/sheet", json=a_sheet()))
+    btc = row_id(s, "Bitcoin")
+    s = ok(client.put("/api/sheet/rules", json={"rows": [{"id": btc, "rate_bp": 0}], "last_year": 2035}))
+    assert figures(s, "Bitcoin")[2027] == 1000 and figures(s, "Bitcoin")[2028] == 2000
+    assert s["years"][-1]["year"] == 2035 and s["years"][0]["age"] == 35
+    assert client.put("/api/sheet/rules", json={"rows": [{"id": btc, "rate_bp": 99999}]}).status_code == 422
+
+
+def test_a_sheet_is_never_replaced(client: TestClient) -> None:
+    ok(client.post("/api/sheet", json=a_sheet()))
+    assert client.post("/api/sheet", json=a_sheet()).status_code == 422
+    assert len(ok(client.get("/api/sheet"))["rows"]) == 7
+    assert client.post("/api/sheet", json={"rows": [{"name": "Boat", "kind": "boat"}]}).status_code == 422
+
+
+def test_starting_from_the_app(client: TestClient, household: dict) -> None:
+    ok(client.post("/api/networth/assets", json={"kind": "home", "value": dollars(760000)}))
+    s = ok(client.post("/api/sheet/start"))
+    now = next(y for y in s["years"] if y["when"] == "now")
+    overview = ok(client.get("/api/accounts"))
+    assert now["net"] == dollars(760000) + overview["total"] - overview["loan"]["balance"]
+    assert figures(s, "Home loan")[2026] == overview["loan"]["balance"] / 100
+    assert s["years"][0]["year"] == 2026 and s["years"][-1]["year"] == 2036

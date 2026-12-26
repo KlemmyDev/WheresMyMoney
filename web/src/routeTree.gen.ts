@@ -14,6 +14,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as SetupRouteImport } from './routes/setup'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppAccountsRouteImport } from './routes/_app/accounts'
+import { Route as AppBalanceSheetRouteImport } from './routes/_app/balance-sheet'
 import { Route as AppBillsRouteImport } from './routes/_app/bills'
 import { Route as AppBudgetsRouteImport } from './routes/_app/budgets'
 import { Route as AppCryptoRouteImport } from './routes/_app/crypto'
@@ -31,6 +32,7 @@ import { Route as AppSortRouteImport } from './routes/_app/sort'
 import { Route as AppSpendingRouteImport } from './routes/_app/spending'
 import { Route as AppTransactionsRouteImport } from './routes/_app/transactions'
 import { Route as AppAccountsAccountIdRouteImport } from './routes/_app/accounts_.$accountId'
+import { Route as AppBalanceSheetUpdateRouteImport } from './routes/_app/balance-sheet_.update'
 import { Route as AppBillsBillIdRouteImport } from './routes/_app/bills_.$billId'
 import { Route as AppBillsSpottedRouteImport } from './routes/_app/bills_.spotted'
 import { Route as AppEarlyRetirementAssumptionsRouteImport } from './routes/_app/early-retirement_.assumptions'
@@ -75,6 +77,11 @@ const AppIndexRoute = AppIndexRouteImport.update({
 const AppAccountsRoute = AppAccountsRouteImport.update({
   id: '/accounts',
   path: '/accounts',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppBalanceSheetRoute = AppBalanceSheetRouteImport.update({
+  id: '/balance-sheet',
+  path: '/balance-sheet',
   getParentRoute: () => AppRoute,
 } as any)
 const AppBillsRoute = AppBillsRouteImport.update({
@@ -160,6 +167,11 @@ const AppTransactionsRoute = AppTransactionsRouteImport.update({
 const AppAccountsAccountIdRoute = AppAccountsAccountIdRouteImport.update({
   id: '/accounts_/$accountId',
   path: '/accounts/$accountId',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppBalanceSheetUpdateRoute = AppBalanceSheetUpdateRouteImport.update({
+  id: '/balance-sheet_/update',
+  path: '/balance-sheet/update',
   getParentRoute: () => AppRoute,
 } as any)
 const AppBillsBillIdRoute = AppBillsBillIdRouteImport.update({
@@ -281,6 +293,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/setup': typeof SetupRoute
   '/accounts': typeof AppAccountsRoute
+  '/balance-sheet': typeof AppBalanceSheetRoute
   '/bills': typeof AppBillsRoute
   '/budgets': typeof AppBudgetsRoute
   '/crypto': typeof AppCryptoRoute
@@ -298,6 +311,7 @@ export interface FileRoutesByFullPath {
   '/spending': typeof AppSpendingRoute
   '/transactions': typeof AppTransactionsRoute
   '/accounts/$accountId': typeof AppAccountsAccountIdRoute
+  '/balance-sheet/update': typeof AppBalanceSheetUpdateRoute
   '/bills/$billId': typeof AppBillsBillIdRoute
   '/bills/spotted': typeof AppBillsSpottedRoute
   '/early-retirement/assumptions': typeof AppEarlyRetirementAssumptionsRoute
@@ -324,6 +338,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/setup': typeof SetupRoute
   '/accounts': typeof AppAccountsRoute
+  '/balance-sheet': typeof AppBalanceSheetRoute
   '/bills': typeof AppBillsRoute
   '/budgets': typeof AppBudgetsRoute
   '/crypto': typeof AppCryptoRoute
@@ -342,6 +357,7 @@ export interface FileRoutesByTo {
   '/transactions': typeof AppTransactionsRoute
   '/': typeof AppIndexRoute
   '/accounts/$accountId': typeof AppAccountsAccountIdRoute
+  '/balance-sheet/update': typeof AppBalanceSheetUpdateRoute
   '/bills/$billId': typeof AppBillsBillIdRoute
   '/bills/spotted': typeof AppBillsSpottedRoute
   '/early-retirement/assumptions': typeof AppEarlyRetirementAssumptionsRoute
@@ -370,6 +386,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/setup': typeof SetupRoute
   '/_app/accounts': typeof AppAccountsRoute
+  '/_app/balance-sheet': typeof AppBalanceSheetRoute
   '/_app/bills': typeof AppBillsRoute
   '/_app/budgets': typeof AppBudgetsRoute
   '/_app/crypto': typeof AppCryptoRoute
@@ -388,6 +405,7 @@ export interface FileRoutesById {
   '/_app/transactions': typeof AppTransactionsRoute
   '/_app/': typeof AppIndexRoute
   '/_app/accounts_/$accountId': typeof AppAccountsAccountIdRoute
+  '/_app/balance-sheet_/update': typeof AppBalanceSheetUpdateRoute
   '/_app/bills_/$billId': typeof AppBillsBillIdRoute
   '/_app/bills_/spotted': typeof AppBillsSpottedRoute
   '/_app/early-retirement_/assumptions': typeof AppEarlyRetirementAssumptionsRoute
@@ -417,6 +435,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/setup'
     | '/accounts'
+    | '/balance-sheet'
     | '/bills'
     | '/budgets'
     | '/crypto'
@@ -434,6 +453,7 @@ export interface FileRouteTypes {
     | '/spending'
     | '/transactions'
     | '/accounts/$accountId'
+    | '/balance-sheet/update'
     | '/bills/$billId'
     | '/bills/spotted'
     | '/early-retirement/assumptions'
@@ -460,6 +480,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/setup'
     | '/accounts'
+    | '/balance-sheet'
     | '/bills'
     | '/budgets'
     | '/crypto'
@@ -478,6 +499,7 @@ export interface FileRouteTypes {
     | '/transactions'
     | '/'
     | '/accounts/$accountId'
+    | '/balance-sheet/update'
     | '/bills/$billId'
     | '/bills/spotted'
     | '/early-retirement/assumptions'
@@ -505,6 +527,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/setup'
     | '/_app/accounts'
+    | '/_app/balance-sheet'
     | '/_app/bills'
     | '/_app/budgets'
     | '/_app/crypto'
@@ -523,6 +546,7 @@ export interface FileRouteTypes {
     | '/_app/transactions'
     | '/_app/'
     | '/_app/accounts_/$accountId'
+    | '/_app/balance-sheet_/update'
     | '/_app/bills_/$billId'
     | '/_app/bills_/spotted'
     | '/_app/early-retirement_/assumptions'
@@ -587,6 +611,13 @@ declare module '@tanstack/react-router' {
       path: '/accounts'
       fullPath: '/accounts'
       preLoaderRoute: typeof AppAccountsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/balance-sheet': {
+      id: '/_app/balance-sheet'
+      path: '/balance-sheet'
+      fullPath: '/balance-sheet'
+      preLoaderRoute: typeof AppBalanceSheetRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/bills': {
@@ -706,6 +737,13 @@ declare module '@tanstack/react-router' {
       path: '/accounts/$accountId'
       fullPath: '/accounts/$accountId'
       preLoaderRoute: typeof AppAccountsAccountIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/balance-sheet_/update': {
+      id: '/_app/balance-sheet_/update'
+      path: '/balance-sheet/update'
+      fullPath: '/balance-sheet/update'
+      preLoaderRoute: typeof AppBalanceSheetUpdateRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/bills_/$billId': {
@@ -860,6 +898,7 @@ declare module '@tanstack/react-router' {
 
 interface AppRouteChildren {
   AppAccountsRoute: typeof AppAccountsRoute
+  AppBalanceSheetRoute: typeof AppBalanceSheetRoute
   AppBillsRoute: typeof AppBillsRoute
   AppBudgetsRoute: typeof AppBudgetsRoute
   AppCryptoRoute: typeof AppCryptoRoute
@@ -878,6 +917,7 @@ interface AppRouteChildren {
   AppTransactionsRoute: typeof AppTransactionsRoute
   AppIndexRoute: typeof AppIndexRoute
   AppAccountsAccountIdRoute: typeof AppAccountsAccountIdRoute
+  AppBalanceSheetUpdateRoute: typeof AppBalanceSheetUpdateRoute
   AppBillsBillIdRoute: typeof AppBillsBillIdRoute
   AppBillsSpottedRoute: typeof AppBillsSpottedRoute
   AppEarlyRetirementAssumptionsRoute: typeof AppEarlyRetirementAssumptionsRoute
@@ -903,6 +943,7 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppAccountsRoute: AppAccountsRoute,
+  AppBalanceSheetRoute: AppBalanceSheetRoute,
   AppBillsRoute: AppBillsRoute,
   AppBudgetsRoute: AppBudgetsRoute,
   AppCryptoRoute: AppCryptoRoute,
@@ -921,6 +962,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppTransactionsRoute: AppTransactionsRoute,
   AppIndexRoute: AppIndexRoute,
   AppAccountsAccountIdRoute: AppAccountsAccountIdRoute,
+  AppBalanceSheetUpdateRoute: AppBalanceSheetUpdateRoute,
   AppBillsBillIdRoute: AppBillsBillIdRoute,
   AppBillsSpottedRoute: AppBillsSpottedRoute,
   AppEarlyRetirementAssumptionsRoute: AppEarlyRetirementAssumptionsRoute,

@@ -31,6 +31,7 @@ from app.features.notifications.service import Notifier
 from app.features.retirement.service import RetirementService
 from app.features.rules.service import RulesService
 from app.features.settings.store import SettingsStore
+from app.features.sheet.service import SheetService
 from app.features.spending.service import SpendingService
 from app.features.updates.service import UpdateService
 
@@ -54,6 +55,7 @@ class Services:
     investments: InvestmentsService
     retirement: RetirementService
     networth: NetWorthService
+    sheet: SheetService
     fire: FireService
     notifications: Notifier
     updates: UpdateService
@@ -71,6 +73,7 @@ def build_services(config: Config) -> Services:
     dashboard = DashboardService(db, accounts, bills, rules, spending, checkins)
     investments = InvestmentsService(db)
     retirement = RetirementService(db)
+    networth = NetWorthService(db, accounts, investments, retirement)
     fire = FireService(db, accounts, investments, retirement, dashboard)
 
     def last_statement() -> str | None:
@@ -121,7 +124,8 @@ def build_services(config: Config) -> Services:
         dashboard=dashboard,
         investments=investments,
         retirement=retirement,
-        networth=NetWorthService(db, accounts, investments, retirement),
+        networth=networth,
+        sheet=SheetService(db, accounts, investments, retirement, networth),
         fire=fire,
         notifications=Notifier(db, facts),
         updates=UpdateService(settings, Path(config.db_path).parent / "update"),

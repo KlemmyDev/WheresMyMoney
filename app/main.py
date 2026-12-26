@@ -39,6 +39,7 @@ from app.features.retirement.router import router as retirement_router
 from app.features.rules.router import router as rules_router
 from app.features.settings.router import router as settings_router
 from app.features.setup.router import router as setup_router
+from app.features.sheet.router import router as sheet_router
 from app.features.spending.router import router as spending_router
 from app.features.updates.router import router as updates_router
 
@@ -72,6 +73,7 @@ ROUTERS = [
     fire_router,
     retirement_router,
     networth_router,
+    sheet_router,
     updates_router,
     backups_router,
     health_router,

@@ -1,0 +1,542 @@
+/**
+ * The balance sheet: every year side by side, as a chart over the whole table. Hovering or choosing a year moves the
+ * figures; choosing a row (or a key) shows that row alone. A phone gets one year at a time instead of the table.
+ */
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { useRef, useState, type ReactNode } from "react";
+import { errorMessage } from "~/features/common/api";
+import { Loading } from "~/features/common/brand";
+import { BigNumber, Card, EmptyState } from "~/features/common/ds";
+import { useIsPhone } from "~/features/common/entity";
+import { money, pct } from "~/features/common/format";
+import { I } from "~/features/common/icons";
+import { Button, ErrorText, PageHead, cn } from "~/features/common/ui";
+import { AssumePanel } from "~/features/sheet/AssumePanel";
+import {
+  LOOK,
+  OWED_COLOUR,
+  OWNED,
+  groupName,
+  sheetQuery,
+  short,
+  signed,
+  useSheetChange,
+  yearName,
+  type Kind,
+  type Sheet,
+  type SheetYear,
+} from "~/features/sheet/api";
+import { YearChart, type Series } from "~/features/sheet/YearChart";
+import { YearStep } from "~/features/sheet/YearStep";
+
+export function BalanceSheetPage() {
+  const q = useQuery(sheetQuery);
+  if (q.isError) return <ErrorText>{errorMessage(q.error)}</ErrorText>;
+  if (!q.data) return <Loading />;
+  return q.data.rows.length ? <Filled sheet={q.data} /> : <NoSheet />;
+}
+
+function UpdateLink() {
+  return (
+    <Link
+      to="/balance-sheet/update"
+      className="press btn-primary inline-flex min-h-[42px] items-center justify-center rounded-xl px-4 text-[14px] font-semibold no-underline"
+    >
+      Update balances
+    </Link>
+  );
+}
+
+/** A figure the chart can show alone: its name, its value in a year and its colour. */
+type Pick = { name: string; of: (y: SheetYear) => number; colour?: string; owed?: boolean };
+
+function picks(sheet: Sheet): Record<string, Pick> {
+  const out: Record<string, Pick> = {
+    net: { name: "Net worth", of: (y) => y.net },
+    assets: { name: "Everything we own", of: (y) => y.assets },
+    debts: { name: "Everything we owe", of: (y) => y.debts, colour: OWED_COLOUR, owed: true },
+    liquid: { name: "Liquid", of: (y) => y.liquid, colour: LOOK.bank.colour },
+  };
+  for (const k of OWNED) out[k] = { name: groupName(sheet, k), of: (y) => y.groups[k], colour: LOOK[k].colour };
+  for (const r of sheet.rows)
+    out[`row-${r.id}`] = { name: r.name, of: (y) => y.values[r.id], colour: LOOK[r.kind].colour, owed: r.owed };
+  return out;
+}
+
+function Filled({ sheet }: { sheet: Sheet }) {
+  const { years } = sheet;
+  const phone = useIsPhone();
+  const now = Math.max(
+    0,
+    years.findIndex((y) => y.when === "now"),
+  );
+  const [chosen, setChosen] = useState(sheet.this_year);
+  const [hover, setHover] = useState<number | null>(null);
+  const [row, setRow] = useState("net");
+  const [assuming, setAssuming] = useState(false);
+  const found = years.findIndex((y) => y.year === chosen);
+  const sel = found < 0 ? now : found;
+  const at = hover != null && hover < years.length ? hover : sel;
+  const y = years[at];
+  const before = at ? years[at - 1] : null;
+  const all = picks(sheet);
+  const pick = all[row] ?? all.net;
+  const value = pick.of(y);
+  const delta = before ? value - pick.of(before) : null;
+  const choose = (key: string) => setRow((r) => (r === key ? "net" : key));
+
+  const groups = OWNED.filter((k) => years.some((c) => c.groups[k]));
+  const series = (k: Kind): Series => ({ key: k, colour: LOOK[k].colour, values: years.map((c) => c.groups[k]) });
+  const owed: Series = { key: "owed", colour: OWED_COLOUR, values: years.map((c) => c.debts) };
+  const alone = pick.colour ? [{ key: "alone", colour: pick.colour, values: years.map(pick.of) }] : null;
+  const chart = (
+    <YearChart
+      years={years.map((c) => c.year)}
+      ahead={years.map((c) => c.when === "ahead")}
+      up={alone ?? groups.map(series)}
+      down={alone ? [] : [owed]}
+      line={alone ? undefined : years.map(pick.of)}
+      at={at}
+      onHover={setHover}
+      onPick={(i) => {
+        setHover(null);
+        setChosen(years[i].year);
+      }}
+      label={`${pick.name} by year`}
+      describe={(i) => `${yearName(years[i])}: ${pick.name} ${money(pick.of(years[i]))}`}
+      compact={phone}
+    />
+  );
+  const deltaText = delta == null || !before ? "The first year on the sheet" : `${signed(delta)} on ${before.year}`;
+  const deltaColour = !delta ? "text-ink-3" : delta > 0 !== !!pick.owed ? "text-good" : "text-bad";
+  const step = (to: number) => (to >= 0 && to < years.length ? () => setChosen(years[to].year) : undefined);
+  const crypto = groupName(sheet, "crypto");
+
+  return (
+    <>
+      <PageHead
+        over="Future"
+        title="Balance sheet"
+        actions={
+          <>
+            <Button onClick={() => setAssuming(!assuming)}>What we assume</Button>
+            <UpdateLink />
+          </>
+        }
+      />
+      <AssumePanel key={sheet.years.length} sheet={sheet} open={assuming} onClose={() => setAssuming(false)} />
+
+      {phone ? (
+        <>
+          <YearStep onBack={step(at - 1)} onNext={step(at + 1)}>
+            <div aria-live="polite" aria-atomic="true">
+              <div className="text-[13px] text-ink-3">
+                {pick.name}, {yearName(y)}
+              </div>
+              <div className="text-[32px] leading-[38px] font-semibold tracking-[-0.045em] tabular-nums">
+                {money(value)}
+              </div>
+              <div className={cn("text-[13px]", deltaColour)}>{deltaText}</div>
+            </div>
+          </YearStep>
+          <Card className="p-3 sm:p-3">{chart}</Card>
+          <YearList sheet={sheet} y={y} before={before} row={row} choose={choose} />
+        </>
+      ) : (
+        <Card lit aria-label="Chart">
+          <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3.5">
+            <div aria-live="polite" aria-atomic="true">
+              <div className="text-[14px] text-ink-2">
+                {pick.name}, {yearName(y)}
+              </div>
+              <BigNumber>{money(value)}</BigNumber>
+              <div className={cn("text-[14px]", deltaColour)}>{deltaText}</div>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {groups.map((k) => (
+                <Key
+                  key={k}
+                  name={groupName(sheet, k)}
+                  value={short(y.groups[k])}
+                  colour={LOOK[k].colour}
+                  on={row === k}
+                  onClick={() => choose(k)}
+                />
+              ))}
+              <Key
+                name="Debts"
+                value={short(-y.debts)}
+                colour={OWED_COLOUR}
+                on={row === "debts"}
+                onClick={() => choose("debts")}
+              />
+            </div>
+          </div>
+          {chart}
+          <div className="flex flex-wrap gap-x-5 gap-y-1.5 text-[13px] text-ink-3">
+            <span>Solid: up to now</span>
+            <span>Hatched: projected</span>
+            {!alone && <span>Line: {pick.name.toLowerCase()}</span>}
+          </div>
+        </Card>
+      )}
+
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Tile label="Liquid" year={y.year} value={money(y.liquid)} note="Bank, crypto and shares" />
+        <Tile label="Offset" year={y.year} value={pct(y.offset_pct)} note="Of the home loan" />
+        <Tile
+          label="Effective mortgage"
+          year={y.year}
+          value={
+            y.effective_mortgage == null ? "—" : y.effective_mortgage > 0 ? money(y.effective_mortgage) : "Covered"
+          }
+          note={
+            y.effective_mortgage != null && y.effective_mortgage < 0
+              ? `${money(-y.effective_mortgage)} more than the loan`
+              : "Loan less what offsets it"
+          }
+        />
+        <Tile label={crypto} year={y.year} value={pct(y.crypto_pct)} note="Of net worth" />
+      </div>
+
+      {!phone && <Table sheet={sheet} at={at} sel={sel} row={row} choose={choose} pickYear={setChosen} />}
+    </>
+  );
+}
+
+function Key({
+  name,
+  value,
+  colour,
+  on,
+  onClick,
+}: {
+  name: string;
+  value: string;
+  colour: string;
+  on: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={cn(
+        "press flex min-h-12 cursor-pointer items-center gap-2.5 rounded-[14px] border px-3 text-left text-ink",
+        on ? "border-teal bg-teal/15" : "border-line bg-tile-2 hover:border-line-2",
+      )}
+    >
+      <i className="size-2.5 flex-none rounded-[3px]" style={{ background: colour }} />
+      <span>
+        <span className="block text-[12px] leading-4 text-ink-2">{name}</span>
+        <span className="num block text-[14px] leading-[18px] font-semibold">{value}</span>
+      </span>
+    </button>
+  );
+}
+
+function Tile({ label, year, value, note }: { label: string; year: number; value: string; note: string }) {
+  return (
+    <Card as="div" className="gap-0.5 p-3.5 sm:p-[18px]">
+      <div className="text-[13px] text-ink-3">
+        {label}
+        {/* A phone names the year once, at the top. */}
+        <span className="hidden sm:inline">, {year}</span>
+      </div>
+      <div className="num text-[18px] font-semibold tracking-[-0.03em] sm:text-[24px]">{value}</div>
+      <div className="text-[13px] text-ink-3">{note}</div>
+    </Card>
+  );
+}
+
+/** A phone's year: every row that has a figure, and how much it moved. */
+function YearList({
+  sheet,
+  y,
+  before,
+  row,
+  choose,
+}: {
+  sheet: Sheet;
+  y: SheetYear;
+  before: SheetYear | null;
+  row: string;
+  choose: (key: string) => void;
+}) {
+  const all = picks(sheet);
+  const has = (owed: boolean) =>
+    sheet.rows.filter((r) => r.owed === owed && (y.values[r.id] || before?.values[r.id])).map((r) => `row-${r.id}`);
+  const keys = [...has(false), "assets", ...has(true), "debts"];
+  return (
+    <Card className="gap-0 px-3.5 py-1">
+      {keys.map((key) => {
+        const p = all[key];
+        const v = p.of(y);
+        const moved = before ? v - p.of(before) : 0;
+        const total = key === "assets" || key === "debts";
+        return (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={row === key}
+            onClick={() => choose(key)}
+            className={cn(
+              "flex min-h-11 w-full cursor-pointer items-center gap-2.5 border-0 border-b border-line bg-transparent p-0 text-left text-[14px] text-ink last:border-b-0",
+              (total || row === key) && "font-semibold",
+              row === key && "text-teal",
+            )}
+          >
+            <i className="size-2.5 flex-none rounded-[3px]" style={{ background: total ? "transparent" : p.colour }} />
+            <span className="min-w-0 flex-1">{p.name}</span>
+            <span className="num">{money(p.owed && v ? -v : v)}</span>
+            <span
+              className={cn(
+                "num w-[58px] flex-none text-right text-[12px] font-normal",
+                moved > 0 !== !!p.owed ? "text-good" : "text-bad",
+              )}
+            >
+              {moved ? `${moved > 0 ? "+" : ""}${short(moved)}` : ""}
+            </span>
+          </button>
+        );
+      })}
+    </Card>
+  );
+}
+
+type Line = {
+  name: string;
+  /** Chosen with this key; lines without one can't be charted. */
+  pick?: string;
+  colour?: string;
+  strong?: boolean;
+  cell: (y: SheetYear) => ReactNode;
+  tone?: (y: SheetYear) => string;
+};
+
+/** The spreadsheet itself: a column a year. The row names stay put while the years scroll. */
+function Table({
+  sheet,
+  at,
+  sel,
+  row,
+  choose,
+  pickYear,
+}: {
+  sheet: Sheet;
+  at: number;
+  sel: number;
+  row: string;
+  choose: (key: string) => void;
+  pickYear: (year: number) => void;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const figure = (v: number | null) => (v ? money(v) : "–");
+  const rows = (owed: boolean): Line[] =>
+    sheet.rows
+      .filter((r) => r.owed === owed)
+      .map((r) => ({
+        name: r.name,
+        pick: `row-${r.id}`,
+        colour: LOOK[r.kind].colour,
+        cell: (y) => figure(owed ? -y.values[r.id] : y.values[r.id]),
+      }));
+  const grew = (y: SheetYear) => (!y.growth ? "" : y.growth > 0 ? "text-good" : "text-bad");
+  const crypto = groupName(sheet, "crypto");
+  const aged = sheet.years.some((y) => y.age != null);
+  const parts: { title: string; lines: Line[] }[] = [
+    {
+      title: "Assets",
+      lines: [...rows(false), { name: "Total assets", pick: "assets", strong: true, cell: (y) => figure(y.assets) }],
+    },
+    {
+      title: "Debts",
+      lines: [...rows(true), { name: "Total debts", pick: "debts", strong: true, cell: (y) => figure(-y.debts) }],
+    },
+    {
+      title: "Summary",
+      lines: [
+        { name: "Net worth", pick: "net", strong: true, cell: (y) => figure(y.net) },
+        { name: "Growth $", cell: (y) => figure(y.growth), tone: grew },
+        {
+          name: "Growth %",
+          cell: (y) => (y.growth_pct == null ? "–" : pct(y.growth_pct).replace("-", "−")),
+          tone: grew,
+        },
+        { name: "Liquid", pick: "liquid", cell: (y) => figure(y.liquid) },
+        { name: `${crypto} %`, cell: (y) => (y.crypto_pct == null ? "–" : pct(y.crypto_pct)) },
+        { name: "Offset %", cell: (y) => (y.offset_pct == null ? "–" : pct(y.offset_pct)) },
+        {
+          name: "Effective mortgage",
+          // Shown as a debt is: money owed is below nothing.
+          cell: (y) => figure(y.effective_mortgage == null ? null : -y.effective_mortgage),
+        },
+        ...(aged ? [{ name: "Age", cell: (y: SheetYear) => y.age ?? "–" }] : []),
+      ],
+    },
+  ];
+  const lit = "bg-teal/12";
+  return (
+    <Card aria-label="Every year" className="px-3 pt-2 pb-3.5 sm:px-3 sm:pt-2 sm:pb-3.5">
+      <div ref={box} className="overflow-x-auto">
+        <table className="w-full border-separate border-spacing-0 text-[12.5px]">
+          <thead>
+            <tr>
+              <th
+                scope="col"
+                className="sticky left-0 z-10 border-b border-line bg-tile px-2 text-left font-normal text-ink-3"
+              >
+                Year
+              </th>
+              {sheet.years.map((y, i) => (
+                <th key={y.year} scope="col" className={cn("border-b border-line p-0", i === at && lit)}>
+                  <button
+                    type="button"
+                    aria-pressed={i === sel}
+                    onClick={() => pickYear(y.year)}
+                    className={cn(
+                      "num min-h-11 w-full cursor-pointer border-0 bg-transparent px-2 text-right font-semibold hover:bg-raised",
+                      y.when === "now" ? "text-teal" : "text-ink",
+                    )}
+                  >
+                    {y.year}
+                  </button>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          {parts.map((part) => (
+            <tbody key={part.title}>
+              <tr>
+                <th
+                  scope="rowgroup"
+                  className="sticky left-0 z-10 h-9 border-b border-line bg-tile px-2 text-left text-[13.5px] font-semibold text-teal"
+                >
+                  {part.title}
+                </th>
+                {sheet.years.map((y, i) => (
+                  <td key={y.year} className={cn("border-b border-line", i === at && lit)} />
+                ))}
+              </tr>
+              {part.lines.map((l) => {
+                const on = !!l.pick && l.pick === row;
+                const name = (
+                  <>
+                    <i
+                      className="size-[9px] flex-none rounded-[3px]"
+                      style={{ background: l.colour ?? "transparent" }}
+                    />
+                    {l.name}
+                  </>
+                );
+                const cls = cn(
+                  "flex min-h-9 w-full items-center gap-2 px-2 text-left text-[13.5px] whitespace-nowrap text-ink",
+                  l.strong ? "font-semibold" : "font-normal",
+                );
+                return (
+                  <tr key={l.pick ?? l.name}>
+                    <th
+                      scope="row"
+                      className={cn("sticky left-0 z-10 border-b border-line p-0", on ? "bg-raised" : "bg-tile")}
+                    >
+                      {l.pick ? (
+                        <button
+                          type="button"
+                          aria-pressed={on}
+                          onClick={() => choose(l.pick!)}
+                          className={cn(cls, "cursor-pointer border-0 bg-transparent hover:bg-raised")}
+                        >
+                          {name}
+                        </button>
+                      ) : (
+                        <div className={cls}>{name}</div>
+                      )}
+                    </th>
+                    {sheet.years.map((y, i) => (
+                      <td
+                        key={y.year}
+                        className={cn(
+                          "num h-9 border-b border-line px-2 text-right whitespace-nowrap",
+                          y.when === "ahead" ? "text-ink-2" : "text-ink",
+                          l.strong && "font-semibold",
+                          l.tone?.(y),
+                          on && "bg-raised",
+                          i === at && lit,
+                        )}
+                      >
+                        {l.cell(y)}
+                      </td>
+                    ))}
+                  </tr>
+                );
+              })}
+            </tbody>
+          ))}
+        </table>
+      </div>
+    </Card>
+  );
+}
+
+/** No sheet yet: start from what the app knows, or bring one in from a file. */
+function NoSheet() {
+  const file = useRef<HTMLInputElement>(null);
+  const [unread, setUnread] = useState(false);
+  const change = useSheetChange();
+  const load = async (f: File | undefined) => {
+    if (!f) return;
+    change.reset();
+    try {
+      const body: unknown = JSON.parse(await f.text());
+      setUnread(false);
+      change.mutate({ method: "POST", path: "sheet", body });
+    } catch {
+      setUnread(true);
+    }
+  };
+  return (
+    <>
+      <PageHead over="Future" title="Balance sheet" />
+      <EmptyState
+        g={I.networth}
+        tone="invest"
+        title="Every year, side by side"
+        action={
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button
+              primary
+              disabled={change.isPending}
+              onClick={() => {
+                setUnread(false);
+                change.mutate({ method: "POST", path: "sheet/start" });
+              }}
+            >
+              Start from our balances
+            </Button>
+            <Button disabled={change.isPending} onClick={() => file.current?.click()}>
+              Load a sheet file
+            </Button>
+            <input
+              ref={file}
+              type="file"
+              accept=".json,application/json"
+              aria-label="Sheet file"
+              className="hidden"
+              onChange={(e) => {
+                void load(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+          </div>
+        }
+      >
+        What we own, what we owe and where it's heading. After that, it's a few figures to update when they change.
+      </EmptyState>
+      {(unread || change.isError) && (
+        <ErrorText>{unread ? "That file isn't a sheet the app can read." : errorMessage(change.error)}</ErrorText>
+      )}
+    </>
+  );
+}
