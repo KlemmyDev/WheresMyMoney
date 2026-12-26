@@ -146,7 +146,9 @@ function Filled({ sheet }: { sheet: Sheet }) {
       up={alone ?? groups.map(series)}
       down={alone ? [] : [owed]}
       line={alone ? undefined : years.map(pick.of)}
-      marks={goals?.map((g) => g.goal)}
+      // Over the whole stack a mark gets lost, so there only the strip below shows the goals.
+      marks={alone ? goals?.map((g) => g.goal) : undefined}
+      gaps={goals?.map((g) => g.by)}
       at={at}
       onHover={setHover}
       onPick={(i) => {
@@ -244,10 +246,18 @@ function Filled({ sheet }: { sheet: Sheet }) {
             <span>Hatched: projected</span>
             {!alone && <span>Line: {pick.name.toLowerCase()}</span>}
             {goals && (
-              <span className="inline-flex items-center gap-2">
-                <i className="h-1 w-5 flex-none rounded-full bg-ink" />
-                Goal
-              </span>
+              <>
+                {alone && (
+                  <span className="inline-flex items-center gap-2">
+                    <i className="h-1 w-5 flex-none rounded-full bg-ink" />
+                    Goal
+                  </span>
+                )}
+                <span className="inline-flex items-center gap-2">
+                  <i className="w-5 flex-none border-t border-dashed border-ink-3" />
+                  {pick.name} goal: above it is ahead, below is behind
+                </span>
+              </>
             )}
           </div>
         </Card>
@@ -352,6 +362,7 @@ function YearList({
         const v = p.of(y);
         const moved = before ? v - p.of(before) : 0;
         const total = key === "assets" || key === "debts";
+        const g = p.goals == null ? null : against(sheet, { id: p.goals, owed: !!p.owed }, y);
         const line = (
           <button
             key={key}
@@ -365,7 +376,14 @@ function YearList({
             )}
           >
             <i className="size-2.5 flex-none rounded-[3px]" style={{ background: total ? "transparent" : p.colour }} />
-            <span className="min-w-0 flex-1">{p.name}</span>
+            <span className="min-w-0 flex-1 py-1">
+              {p.name}
+              {g?.by != null && (
+                <span className={cn("block text-[12px] leading-4 font-normal", tone(g.by))}>
+                  {g.by ? gap(g.by) : "Right on its goal"}
+                </span>
+              )}
+            </span>
             <span className="num">{money(p.owed && v ? -v : v)}</span>
             <span
               className={cn(
@@ -408,11 +426,29 @@ type Line = {
   under?: boolean;
   cell: (y: SheetYear) => ReactNode;
   tone?: (y: SheetYear) => string;
+  /** The year against its goal, which colours its cell. */
+  goal?: (y: SheetYear) => { goal: number | null; by: number | null };
 };
 
 const ICON =
   "press inline-flex size-7 flex-none cursor-pointer items-center justify-center rounded-lg border-0 bg-transparent text-ink-3 hover:bg-raised hover:text-ink [&_svg]:size-4";
 const PENCIL = { b: "M4.5 19.5l1-4.5L16 4.5l3.5 3.5L9 18.5z" };
+
+/** A cell against its goal: washed green with a line along the top when it's there or ahead, red and underlined if not. */
+function Wash({ by, said }: { by: number; said?: string }) {
+  return (
+    <>
+      <i
+        aria-hidden
+        className={cn(
+          "pointer-events-none absolute inset-x-0.5 inset-y-[3px] rounded-[5px]",
+          by < 0 ? "border-b-2 border-bad bg-bad/15" : "border-t-2 border-good bg-good/15",
+        )}
+      />
+      {said && <span className="sr-only">. {said}</span>}
+    </>
+  );
+}
 
 /** The spreadsheet itself: a column a year. The row names stay put while the years scroll. */
 function Table({
@@ -471,6 +507,7 @@ function Table({
           id: r.id,
           colour: LOOK[r.kind].colour,
           cell: (y: SheetYear) => figure(owed ? -y.values[r.id] : y.values[r.id]),
+          goal: (y: SheetYear) => against(sheet, { id: r.id, owed }, y),
         },
         ...(row === `row-${r.id}` ? goalLines(r.id, r.name, owed) : []),
       ]);
@@ -512,6 +549,7 @@ function Table({
     },
   ];
   const lit = "bg-teal/12";
+  const marked = sheet.rows.some((r) => sheet.goals[r.id]);
   return (
     <Card aria-label="Every year" className="px-3 pt-2 pb-3.5 sm:px-3 sm:pt-2 sm:pb-3.5">
       <div ref={box} className="overflow-x-auto">
@@ -613,21 +651,27 @@ function Table({
                         )}
                       </div>
                     </th>
-                    {sheet.years.map((y, i) => (
-                      <td
-                        key={y.year}
-                        className={cn(
-                          "num h-9 border-b border-line px-2 text-right whitespace-nowrap",
-                          y.when === "ahead" ? "text-ink-2" : "text-ink",
-                          l.strong && "font-semibold",
-                          l.tone?.(y),
-                          on && "bg-raised",
-                          i === at && lit,
-                        )}
-                      >
-                        {l.cell(y)}
-                      </td>
-                    ))}
+                    {sheet.years.map((y, i) => {
+                      const g = l.goal?.(y);
+                      const said = g?.by == null ? undefined : `Goal ${money(g.goal!)}, ${gap(g.by).toLowerCase()}`;
+                      return (
+                        <td
+                          key={y.year}
+                          title={said}
+                          className={cn(
+                            "num relative h-9 border-b border-line px-2 text-right whitespace-nowrap",
+                            y.when === "ahead" ? "text-ink-2" : "text-ink",
+                            l.strong && "font-semibold",
+                            l.tone?.(y),
+                            on && "bg-raised",
+                            i === at && lit,
+                          )}
+                        >
+                          {l.cell(y)}
+                          {said && <Wash by={g!.by!} said={said} />}
+                        </td>
+                      );
+                    })}
                   </tr>
                 );
               })}
@@ -635,6 +679,22 @@ function Table({
           ))}
         </table>
       </div>
+      {marked && (
+        <div className="flex flex-wrap gap-x-5 gap-y-1.5 px-2 text-[13px] text-ink-3">
+          <span className="inline-flex items-center gap-2">
+            <span className="relative h-5 w-7">
+              <Wash by={1} />
+            </span>
+            Ahead of its goal
+          </span>
+          <span className="inline-flex items-center gap-2">
+            <span className="relative h-5 w-7">
+              <Wash by={-1} />
+            </span>
+            Behind its goal
+          </span>
+        </div>
+      )}
     </Card>
   );
 }
